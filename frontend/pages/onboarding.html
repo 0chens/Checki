@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Welcome | Grocery Preferences</title>
+  <link rel="stylesheet" href="../styles/onboarding.css">
+</head>
+<body>
+  <main class="card">
+
+    <header>
+      <h1>Welcome! Let's personalize your grocery runs.</h1>
+      <p class="sub">Answer a few quick questions so we can show you the best stores and deals for you.</p>
+      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="progress-bar" id="progress-bar"></div>
+      </div>
+      <p class="step-label" id="step-label">Step 1 of 6</p>
+    </header>
+
+    <form id="onboarding-form" novalidate>
+
+      <!-- Step 1: Favorite stores -->
+      <fieldset class="step" data-step="1">
+        <legend>Which stores do you like shopping at?</legend>
+        <p class="hint">Pick as many as you want.</p>
+        <div class="chips">
+          <label class="chip"><input type="checkbox" name="stores" value="Walmart"><span>Walmart</span></label>
+          <label class="chip"><input type="checkbox" name="stores" value="Target"><span>Target</span></label>
+          <label class="chip"><input type="checkbox" name="stores" value="Costco"><span>Costco</span></label>
+          <label class="chip"><input type="checkbox" name="stores" value="Trader Joe's"><span>Trader Joe's</span></label>
+          <label class="chip"><input type="checkbox" name="stores" value="Whole Foods"><span>Whole Foods</span></label>
+          <label class="chip"><input type="checkbox" name="stores" value="Aldi"><span>Aldi</span></label>
+          <label class="chip"><input type="checkbox" name="stores" value="Kroger"><span>Kroger</span></label>
+          <label class="chip"><input type="checkbox" name="stores" value="Safeway"><span>Safeway</span></label>
+          <label class="chip"><input type="checkbox" name="stores" value="Stop &amp; Shop"><span>Stop &amp; Shop</span></label>
+          <label class="chip"><input type="checkbox" name="stores" value="Local / independent"><span>Local / independent</span></label>
+        </div>
+        <label class="field">
+          Other stores (separate with commas)
+          <input type="text" name="otherStores" placeholder="e.g. H Mart, Market Basket">
+        </label>
+      </fieldset>
+
+      <!-- Step 2: Grocery types -->
+      <fieldset class="step" data-step="2" hidden>
+        <legend>What kinds of groceries do you buy?</legend>
+        <p class="hint">We'll prioritize stores that are strong in these categories.</p>
+        <div class="chips">
+          <label class="chip"><input type="checkbox" name="groceryTypes" value="Fresh produce"><span>Fresh produce</span></label>
+          <label class="chip"><input type="checkbox" name="groceryTypes" value="Meat &amp; seafood"><span>Meat &amp; seafood</span></label>
+          <label class="chip"><input type="checkbox" name="groceryTypes" value="Dairy &amp; eggs"><span>Dairy &amp; eggs</span></label>
+          <label class="chip"><input type="checkbox" name="groceryTypes" value="Bakery"><span>Bakery</span></label>
+          <label class="chip"><input type="checkbox" name="groceryTypes" value="Pantry staples"><span>Pantry staples</span></label>
+          <label class="chip"><input type="checkbox" name="groceryTypes" value="Frozen"><span>Frozen</span></label>
+          <label class="chip"><input type="checkbox" name="groceryTypes" value="Snacks"><span>Snacks</span></label>
+          <label class="chip"><input type="checkbox" name="groceryTypes" value="Drinks"><span>Drinks</span></label>
+          <label class="chip"><input type="checkbox" name="groceryTypes" value="Organic"><span>Organic</span></label>
+          <label class="chip"><input type="checkbox" name="groceryTypes" value="Vegetarian / vegan"><span>Vegetarian / vegan</span></label>
+          <label class="chip"><input type="checkbox" name="groceryTypes" value="Gluten-free"><span>Gluten-free</span></label>
+          <label class="chip"><input type="checkbox" name="groceryTypes" value="International foods"><span>International foods</span></label>
+        </div>
+      </fieldset>
+
+      <!-- Step 3: Travel distance -->
+      <fieldset class="step" data-step="3" hidden>
+        <legend>How far are you willing to travel?</legend>
+        <label class="field">
+          Maximum distance: <strong><output id="distance-output">10 miles</output></strong>
+          <input type="range" name="distance" id="distance" min="1" max="30" step="1" value="10">
+        </label>
+        <div class="range-labels"><span>1 mi</span><span>30 mi</span></div>
+
+        <p class="group-title">How do you usually get there?</p>
+        <div class="chips">
+          <label class="chip"><input type="radio" name="transport" value="Car" checked><span>Car</span></label>
+          <label class="chip"><input type="radio" name="transport" value="Public transit"><span>Public transit</span></label>
+          <label class="chip"><input type="radio" name="transport" value="Bike"><span>Bike</span></label>
+          <label class="chip"><input type="radio" name="transport" value="Walk"><span>Walk</span></label>
+        </div>
+      </fieldset>
+
+      <!-- Step 4: Price range -->
+      <fieldset class="step" data-step="4" hidden>
+        <legend>What's your price range?</legend>
+
+        <p class="group-title">Which price tier do you usually shop at?</p>
+        <div class="chips">
+          <label class="chip"><input type="radio" name="priceTier" value="Budget ($)"><span>Budget ($)</span></label>
+          <label class="chip"><input type="radio" name="priceTier" value="Mid-range ($$)" checked><span>Mid-range ($$)</span></label>
+          <label class="chip"><input type="radio" name="priceTier" value="Premium ($$$)"><span>Premium ($$$)</span></label>
+        </div>
+
+        <p class="group-title">Weekly grocery budget</p>
+        <div class="row">
+          <label class="field">
+            Min ($)
+            <input type="number" name="budgetMin" min="0" step="5" placeholder="50">
+          </label>
+          <label class="field">
+            Max ($)
+            <input type="number" name="budgetMax" min="0" step="5" placeholder="150">
+          </label>
+        </div>
+        <p class="error" id="budget-error" hidden>Your minimum can't be higher than your maximum.</p>
+      </fieldset>
+
+      <!-- Step 5: Price vs. location -->
+      <fieldset class="step" data-step="5" hidden>
+        <legend>What matters more: price or location?</legend>
+        <p class="hint">Slide toward whichever you care about most.</p>
+        <input type="range" name="priceVsLocation" id="price-vs-location" min="0" max="100" step="5" value="50" aria-label="Price versus location">
+        <div class="range-labels"><span>Lowest price</span><span>Closest to me</span></div>
+        <p class="callout" id="price-vs-location-text">A balance of both</p>
+      </fieldset>
+
+      <!-- Step 6: Anything else -->
+      <fieldset class="step" data-step="6" hidden>
+        <legend>Anything else we should know?</legend>
+        <div class="chips">
+          <label class="chip"><input type="checkbox" name="extras" value="Open late"><span>Open late</span></label>
+          <label class="chip"><input type="checkbox" name="extras" value="Deals &amp; coupons"><span>Deals &amp; coupons</span></label>
+          <label class="chip"><input type="checkbox" name="extras" value="Loyalty rewards"><span>Loyalty rewards</span></label>
+          <label class="chip"><input type="checkbox" name="extras" value="Local &amp; sustainable"><span>Local &amp; sustainable</span></label>
+          <label class="chip"><input type="checkbox" name="extras" value="Pickup / delivery"><span>Pickup / delivery</span></label>
+          <label class="chip"><input type="checkbox" name="extras" value="Bulk buying"><span>Bulk buying</span></label>
+        </div>
+        <label class="field">
+          Allergies, dietary needs, or anything else
+          <textarea name="notes" rows="4" placeholder="e.g. peanut allergy, I shop for a family of four"></textarea>
+        </label>
+      </fieldset>
+
+      <div class="nav">
+        <button type="button" class="btn secondary" id="back-btn" hidden>Back</button>
+        <button type="button" class="btn" id="next-btn">Next</button>
+      </div>
+    </form>
+
+    <!-- Finished screen -->
+    <section id="done" hidden>
+      <h2>You're all set!</h2>
+      <p class="sub">Here's what we saved. You can change any of this later.</p>
+      <dl id="summary"></dl>
+      <button type="button" class="btn secondary" id="restart-btn">Start over</button>
+    </section>
+
+  </main>
+
+  <script src="onboarding.js"></script>
+</body>
+</html>

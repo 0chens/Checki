@@ -1,0 +1,266 @@
+:root {
+  --beige: #f5efe0;
+  --beige-dark: #e9dfc8;
+  --cream: #fbf7ec;
+  --green: #2f6b3f;
+  --green-dark: #1f4a2b;
+  --green-light: #dce8d5;
+  --text: #2b3a2e;
+  --muted: #6b7a6c;
+  --error: #a63d2f;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 32px 16px;
+  background: var(--beige);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+}
+
+.card {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px;
+  background: var(--cream);
+  border: 1px solid var(--beige-dark);
+  border-radius: 12px;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 1.6rem;
+  color: var(--green-dark);
+}
+
+h2 {
+  margin: 0 0 8px;
+  color: var(--green-dark);
+}
+
+.sub,
+.hint {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+
+/* Progress */
+.progress {
+  height: 8px;
+  background: var(--beige-dark);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.progress-bar {
+  width: 0;
+  height: 100%;
+  background: var(--green);
+  transition: width 0.25s ease;
+}
+
+.step-label {
+  margin: 8px 0 24px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* Steps */
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+fieldset[hidden],
+[hidden] {
+  display: none;
+}
+
+legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--green-dark);
+}
+
+.group-title {
+  margin: 24px 0 8px;
+  font-weight: 600;
+}
+
+/* Choice chips (checkbox / radio) */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.chip input {
+  position: absolute;
+  opacity: 0;
+}
+
+.chip span {
+  display: inline-block;
+  padding: 8px 14px;
+  background: var(--beige);
+  border: 1px solid var(--beige-dark);
+  border-radius: 999px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.chip span:hover {
+  border-color: var(--green);
+}
+
+.chip input:checked + span {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+
+.chip input:focus-visible + span {
+  outline: 3px solid var(--green-light);
+  outline-offset: 2px;
+}
+
+/* Inputs */
+.field {
+  display: block;
+  margin-top: 8px;
+  font-weight: 500;
+}
+
+.field input[type="text"],
+.field input[type="number"],
+.field textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--text);
+  background: #fff;
+  border: 1px solid var(--beige-dark);
+  border-radius: 8px;
+}
+
+.field input:focus,
+.field textarea:focus {
+  outline: 2px solid var(--green);
+  border-color: var(--green);
+}
+
+input[type="range"] {
+  width: 100%;
+  margin-top: 8px;
+  accent-color: var(--green);
+}
+
+.range-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.row {
+  display: flex;
+  gap: 16px;
+}
+
+.row .field {
+  flex: 1;
+}
+
+.callout {
+  margin: 16px 0 0;
+  padding: 12px 16px;
+  background: var(--green-light);
+  border-radius: 8px;
+  color: var(--green-dark);
+  font-weight: 600;
+  text-align: center;
+}
+
+.error {
+  margin: 8px 0 0;
+  color: var(--error);
+  font-size: 0.9rem;
+}
+
+/* Buttons */
+.nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 32px;
+}
+
+.nav #next-btn {
+  margin-left: auto;
+}
+
+.btn {
+  padding: 10px 24px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--green);
+  border: 1px solid var(--green);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.btn:hover {
+  background: var(--green-dark);
+  border-color: var(--green-dark);
+}
+
+.btn.secondary {
+  color: var(--green-dark);
+  background: transparent;
+  border-color: var(--green);
+}
+
+.btn.secondary:hover {
+  background: var(--green-light);
+}
+
+/* Summary */
+#summary {
+  margin: 0 0 24px;
+}
+
+#summary dt {
+  margin-top: 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+#summary dd {
+  margin: 2px 0 0;
+}
+
+@media (max-width: 480px) {
+  .card {
+    padding: 20px;
+  }
+
+  .row {
+    flex-direction: column;
+    gap: 0;
+  }
+}
