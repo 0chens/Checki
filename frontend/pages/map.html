@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Checki</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <style>
+    body { margin: 0; background: #000; }
+    #map { width: 80vw; height: 80vh; margin: 10vh auto; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script>
+    const map = new maplibregl.Map({
+      container: 'map',
+      style: 'https://tiles.openfreemap.org/styles/liberty',
+      center: [0, 0],
+      zoom: 1
+    });
+    map.on('load', () => {
+      map.addLayer({
+        id: 'grocery',
+        type: 'circle',
+        source: 'openmaptiles',
+        'source-layer': 'poi',
+        filter: ['in', ['get', 'subclass'], ['literal', ['supermarket', 'grocery', 'greengrocer']]],
+        paint: { 'circle-radius': 7, 'circle-color': '#e11d48', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' }
+      });
+    });
+    navigator.geolocation.getCurrentPosition(p => {
+      const ll = [p.coords.longitude, p.coords.latitude];
+      map.jumpTo({ center: ll, zoom: 15 });
+      new maplibregl.Marker().setLngLat(ll).addTo(map);
+    });
+  </script>
+</body>
+</html>
