@@ -28,6 +28,17 @@
         filter: ['in', ['get', 'subclass'], ['literal', ['supermarket', 'grocery', 'greengrocer']]],
         paint: { 'circle-radius': 7, 'circle-color': '#e11d48', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' }
       });
+
+      const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false });
+      map.on('mouseenter', 'grocery', e => {
+        map.getCanvas().style.cursor = 'pointer';
+        const f = e.features[0];
+        popup.setLngLat(f.geometry.coordinates).setText(f.properties.name || 'Grocery store').addTo(map);
+      });
+      map.on('mouseleave', 'grocery', () => {
+        map.getCanvas().style.cursor = '';
+        popup.remove();
+      });
     });
     navigator.geolocation.getCurrentPosition(p => {
       const ll = [p.coords.longitude, p.coords.latitude];
