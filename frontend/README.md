@@ -23,4 +23,7 @@ The pages load live data from the backend, so start it too (see
 - `pages/compare.tsx`: ranks stores for the whole list by price or distance,
   with budget/distance filters.
 - `components/locationPicker.tsx`: city autocomplete.
+- `components/searchBox.tsx`: grocery search bar with autocomplete. Suggestions
+  come from `lib/groceryTerms.ts` (common grocery items, matched in the browser,
+  so they use no SerpApi searches) plus recent searches saved in localStorage.
 - `lib/api.ts`: typed API client. `lib/utils.ts`: formatting and small hooks.

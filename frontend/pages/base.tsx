@@ -33,6 +33,7 @@ export default function Checki() {
   const route = useHashRoute();
   const [location, setLocation] = usePersistentState<SavedLocation>("checki.location", DEFAULT_LOCATION);
   const [items, setItems] = usePersistentState<ListItem[]>("checki.list", []);
+  const [recentSearches, setRecentSearches] = usePersistentState<string[]>("checki.recentSearches", []);
   const [search, setSearch] = useState<SearchState>({ status: "idle", query: "" });
   const searchController = useRef<AbortController | null>(null);
 
@@ -40,6 +41,9 @@ export default function Checki() {
     (query: string) => {
       const trimmed = query.trim();
       if (trimmed.length < 2) return;
+      setRecentSearches((previous) =>
+        [trimmed, ...previous.filter((text) => text.toLowerCase() !== trimmed.toLowerCase())].slice(0, 8),
+      );
       searchController.current?.abort();
       const controller = new AbortController();
       searchController.current = controller;
@@ -54,7 +58,7 @@ export default function Checki() {
           if (!controller.signal.aborted) setSearch({ status: "error", query: trimmed, error: error.message });
         });
     },
-    [location.canonicalName],
+    [location.canonicalName, setRecentSearches],
   );
 
   // Results are location-specific: refresh the current search when the location changes.
@@ -127,6 +131,8 @@ export default function Checki() {
             location={location}
             items={items}
             search={search}
+            recentSearches={recentSearches}
+            onClearRecent={() => setRecentSearches([])}
             onSearch={runSearch}
             onToggleProduct={toggleProduct}
             onUpdateItem={updateItem}

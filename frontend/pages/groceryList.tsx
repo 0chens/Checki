@@ -1,4 +1,5 @@
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
+import SearchBox from "../components/searchBox";
 import type { ListItem, Product, SavedLocation } from "../lib/api";
 import { money, timeAgo } from "../lib/utils";
 import type { SearchState } from "./base";
@@ -7,6 +8,8 @@ type Props = {
   location: SavedLocation;
   items: ListItem[];
   search: SearchState;
+  recentSearches: string[];
+  onClearRecent: () => void;
   onSearch: (query: string) => void;
   onToggleProduct: (product: Product, query: string) => void;
   onUpdateItem: (id: string, changes: Partial<ListItem>) => void;
@@ -20,6 +23,8 @@ export default function GroceryListPage({
   location,
   items,
   search,
+  recentSearches,
+  onClearRecent,
   onSearch,
   onToggleProduct,
   onUpdateItem,
@@ -31,11 +36,6 @@ export default function GroceryListPage({
   const data = search.status === "done" || search.status === "loading" ? search.data : undefined;
   const estimate = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    onSearch(draft);
-  }
-
   function searchFor(text: string) {
     setDraft(text);
     onSearch(text);
@@ -45,18 +45,14 @@ export default function GroceryListPage({
     <div className="list-layout">
       <section className="search-panel" aria-labelledby="search-title">
         <h2 id="search-title" className="visually-hidden">Search products</h2>
-        <form className="search-bar" role="search" onSubmit={submit}>
-          <input
-            type="search"
-            aria-label="Search groceries"
-            placeholder="Search groceries, e.g. horizon organic whole milk"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <button className="primary" type="submit" disabled={draft.trim().length < 2 || search.status === "loading"}>
-            {search.status === "loading" ? "Searching…" : "Search"}
-          </button>
-        </form>
+        <SearchBox
+          value={draft}
+          onChange={setDraft}
+          onSearch={onSearch}
+          recentSearches={recentSearches}
+          onClearRecent={onClearRecent}
+          busy={search.status === "loading"}
+        />
         <p className="hint">Tip: include the brand and size for closer matches across stores.</p>
 
         {search.status === "idle" && (
