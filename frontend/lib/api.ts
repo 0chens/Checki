@@ -1,0 +1,158 @@
+// Typed client for the Checki FastAPI backend (proxied at /api by Vite).
+
+export type Offer = {
+  title: string;
+  store: string;
+  price: number;
+  priceText: string | null;
+  unitPrice: string | null;
+  link: string | null;
+  thumbnail: string | null;
+  nearby: boolean;
+  distance: number | null;
+  delivery: string | null;
+};
+
+export type Product = {
+  id: string;
+  title: string;
+  thumbnail: string | null;
+  minPrice: number;
+  maxPrice: number;
+  storeCount: number;
+  nearby: boolean;
+  rating: number | null;
+  reviews: number | null;
+  offers: Offer[];
+};
+
+export type SearchResponse = {
+  query: string;
+  location: string;
+  fetchedAt: number;
+  products: Product[];
+};
+
+export type Place = {
+  name: string | null;
+  canonicalName: string;
+  countryCode: string | null;
+  targetType: string | null;
+  lat: number | null;
+  lng: number | null;
+};
+
+export type SavedLocation = {
+  canonicalName: string;
+  label: string;
+  lat: number | null;
+  lng: number | null;
+};
+
+export const DEFAULT_LOCATION: SavedLocation = {
+  canonicalName: "Boston,Massachusetts,United States",
+  label: "Boston, Massachusetts",
+  lat: 42.3600825,
+  lng: -71.0588801,
+};
+
+export type ListItem = {
+  id: string;
+  title: string;
+  query: string;
+  thumbnail: string | null;
+  price: number;
+  quantity: number;
+  anyBrand: boolean;
+};
+
+export type StoreLine = {
+  itemId: string;
+  title: string;
+  quantity: number;
+  price: number;
+  lineTotal: number;
+  match: "exact" | "similar";
+  link: string | null;
+  unitPrice: string | null;
+  thumbnail: string | null;
+};
+
+export type StoreResult = {
+  name: string;
+  kind: "local" | "online";
+  total: number;
+  distance: number | null;
+  driveMinutes: number | null;
+  distanceSource: "google_shopping" | "google_maps" | null;
+  address: string | null;
+  itemsFound: number;
+  itemsTotal: number;
+  missing: string[];
+  lines: StoreLine[];
+};
+
+export type CompareResponse = {
+  location: string;
+  itemsTotal: number;
+  fetchedAt: number;
+  warnings: string[];
+  stores: StoreResult[];
+};
+
+const UNREACHABLE =
+  "Can't reach the Checki API. Start the backend (see backend/README.md) and try again.";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, init);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new Error(UNREACHABLE);
+  }
+
+  if (!response.ok) {
+    let detail: unknown;
+    try {
+      detail = (await response.json()).detail;
+    } catch {
+      // The Vite proxy answers with an empty body when the backend is down.
+    }
+    if (typeof detail === "string") throw new Error(detail);
+    if (Array.isArray(detail)) throw new Error("Please check your input and try again.");
+    throw new Error(response.status >= 500 ? UNREACHABLE : `Request failed (${response.status}).`);
+  }
+  return response.json() as Promise<T>;
+}
+
+export function searchProducts(query: string, location: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ q: query, location });
+  return request<SearchResponse>(`/api/products/search?${params}`, { signal });
+}
+
+export function searchLocations(query: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ q: query });
+  return request<Place[]>(`/api/locations?${params}`, { signal });
+}
+
+export function compareList(location: SavedLocation, items: ListItem[], signal?: AbortSignal) {
+  return request<CompareResponse>("/api/compare", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal,
+    body: JSON.stringify({
+      location: location.canonicalName,
+      lat: location.lat,
+      lng: location.lng,
+      items: items.map(({ id, query, title, quantity, price, anyBrand }) => ({
+        id,
+        query,
+        title,
+        quantity,
+        price,
+        anyBrand,
+      })),
+    }),
+  });
+}
