@@ -78,9 +78,9 @@ export type StoreLine = {
   thumbnail: string | null;
 };
 
+/** A brick-and-mortar store (grocery, convenience, pharmacy, big-box). */
 export type StoreResult = {
   name: string;
-  kind: "local" | "online";
   total: number;
   distance: number | null;
   driveMinutes: number | null;

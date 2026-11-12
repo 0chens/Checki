@@ -81,8 +81,9 @@ class StoreLine(BaseModel):
 
 
 class StoreResult(BaseModel):
+    """A brick-and-mortar store (grocery, convenience, pharmacy, big-box)."""
+
     name: str
-    kind: Literal["local", "online"]
     total: float
     distance: float | None = None
     driveMinutes: int | None = None

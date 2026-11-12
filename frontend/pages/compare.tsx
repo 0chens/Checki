@@ -32,7 +32,6 @@ export default function ComparePage({ location, items }: Props) {
   const [maxDistance, setMaxDistance] = useState(DEFAULT_MAX_DISTANCE);
   const [sortOrder, setSortOrder] = useState<SortOrder>("price");
   const [fullListOnly, setFullListOnly] = useState(false);
-  const [includeOnline, setIncludeOnline] = useState(false);
 
   // Refetch only when something the backend uses changes.
   const requestKey = JSON.stringify([
@@ -60,7 +59,6 @@ export default function ComparePage({ location, items }: Props) {
     setMaxDistance(DEFAULT_MAX_DISTANCE);
     setSortOrder("price");
     setFullListOnly(false);
-    setIncludeOnline(false);
   }
 
   if (items.length === 0) {
@@ -81,9 +79,7 @@ export default function ComparePage({ location, items }: Props) {
   const visibleStores = stores.filter(
     (store) =>
       store.total <= priceLimit &&
-      (store.kind === "online"
-        ? includeOnline
-        : anyDistance || store.distance === null || store.distance <= maxDistance) &&
+      (anyDistance || store.distance === null || store.distance <= maxDistance) &&
       (!fullListOnly || store.itemsFound === store.itemsTotal),
   );
 
@@ -164,10 +160,6 @@ export default function ComparePage({ location, items }: Props) {
             <input type="checkbox" checked={fullListOnly} onChange={(event) => setFullListOnly(event.target.checked)} />
             Only stores with my whole list
           </label>
-          <label className="checkbox-row">
-            <input type="checkbox" checked={includeOnline} onChange={(event) => setIncludeOnline(event.target.checked)} />
-            Include online-only sellers
-          </label>
           <label className="sort-label" htmlFor="sort">Sort order</label>
           <select id="sort" value={sortOrder} onChange={(event) => setSortOrder(event.target.value as SortOrder)}>
             <option value="price">Price: low to high</option>
@@ -241,8 +233,9 @@ export default function ComparePage({ location, items }: Props) {
 
             {visibleStores.length === 0 && (
               <p className="empty">
-                No stores match these filters. Try increasing your budget or distance
-                {includeOnline ? "" : ", or include online-only sellers"}.
+                {stores.length === 0
+                  ? "No nearby stores carry anything on your list. Try turning on Any brand for your items, or searching with fewer words."
+                  : "No stores match these filters. Try increasing your budget or distance."}
               </p>
             )}
           </div>
@@ -250,6 +243,8 @@ export default function ComparePage({ location, items }: Props) {
 
         <footer>
           Live prices from Google Shopping via SerpApi{data ? `, updated ${timeAgo(data.fetchedAt)}` : ""}.
+          Only stores you can walk into are shown: grocery, convenience, pharmacy and big-box stores.
+          Online-only sellers and delivery apps are left out.
           Distances come from Google's “nearby” listings or Google Maps, and drive times are estimates.
           Products are matched by name, so double-check items marked “similar”.
         </footer>
@@ -269,16 +264,12 @@ function StoreCard({
 }) {
   const complete = store.itemsFound === store.itemsTotal;
   const travel =
-    store.kind === "online"
-      ? "Online seller"
-      : store.driveMinutes !== null
-        ? `${store.driveMinutes} min estimated drive`
-        : "Nearby · distance unknown";
+    store.driveMinutes !== null ? `${store.driveMinutes} min estimated drive` : "Nearby · distance unknown";
 
   return (
     <article className="store-card">
       <div className="store-heading">
-        <span className="store-icon" aria-hidden="true">{store.kind === "local" ? "⌂" : "↗"}</span>
+        <span className="store-icon" aria-hidden="true">⌂</span>
         <div>
           <h3>
             {store.name}
@@ -296,11 +287,7 @@ function StoreCard({
         <div>
           <dt>Distance</dt>
           <dd>
-            {store.distance !== null ? (
-              <>{store.distance} <span>mi</span></>
-            ) : (
-              <span>{store.kind === "online" ? "Ships / delivers" : "Nearby"}</span>
-            )}
+            {store.distance !== null ? <>{store.distance} <span>mi</span></> : <span>Nearby</span>}
           </dd>
         </div>
       </dl>

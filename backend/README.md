@@ -34,7 +34,7 @@ Interactive docs: http://127.0.0.1:8000/docs
 | GET | `/api/health` | Is the key configured? | free |
 | GET | `/api/locations?q=` | Location autocomplete | free |
 | GET | `/api/products/search?q=&location=` | Google Shopping results grouped by product | 1 search unless cached |
-| POST | `/api/compare` | Price the whole list at every store | reuses cached searches; up to `SERPAPI_MAX_STORE_LOOKUPS` Google Maps lookups for nearby stores without a distance |
+| POST | `/api/compare` | Price the whole list at every nearby physical store | reuses cached searches; up to `SERPAPI_MAX_STORE_LOOKUPS` Google Maps lookups to confirm stores |
 
 ## How a comparison works
 
@@ -44,10 +44,16 @@ Interactive docs: http://127.0.0.1:8000/docs
    chosen (`store_adapters/matching/product_match.py`). Items marked "any brand"
    take the store's cheapest listing that matches the search words instead.
    Listings over 3x the picked price (cases, multipacks) are ignored.
-3. Distance comes from Google's "Nearby, 2 mi" tags on listings, or a Google Maps
-   lookup for nearby stores without one (`integrations/distance_matrix/estimate.py`
-   turns it into a drive-time estimate).
-4. `app/services/inventory.py` `compare_stores` totals and ranks the stores.
+3. Only brick-and-mortar stores are compared: grocery, convenience, pharmacy
+   and big-box stores (`app/services/physical_stores.py`). A seller counts when
+   Google tags its listings with local inventory ("Nearby, 2 mi") and it isn't a
+   delivery app (Instacart, DoorDash, Gopuff...) or marketplace seller
+   ("Walmart - Some Seller"). Sellers tagged only "Also nearby" (no distance) or
+   named like a website must also be found as a shop on Google Maps; the lookup
+   gives their distance and address.
+4. Distance comes from the "Nearby, 2 mi" tag or that Maps lookup
+   (`integrations/distance_matrix/estimate.py` turns it into a drive-time estimate).
+5. `app/services/inventory.py` `compare_stores` totals and ranks the stores.
 
 ## Credits and caching
 

@@ -1,15 +1,17 @@
-"""Compare a whole grocery list across stores using live Google Shopping offers.
+"""Compare a whole grocery list across nearby brick-and-mortar stores.
 
 For each list item we reuse the shopping search the user ran when adding it
 (cached, so no extra credits), pick each store's closest-matching listing, then
 hand the per-store inventories to ``compare_stores`` for totals and ranking.
+Only physical stores are compared (see ``physical_stores``): online-only
+sellers, delivery apps and marketplace sellers are left out.
 """
 
-import re
 from concurrent.futures import ThreadPoolExecutor
 
 from backend.app.services.catalog import fetch_offers
 from backend.app.services.inventory import compare_stores
+from backend.app.services.physical_stores import is_store_candidate, needs_confirmation
 from integrations.distance_matrix.estimate import estimate_drive_minutes, haversine_miles
 from store_adapters.matching.product_match import match_score, query_coverage
 from store_adapters.retailer_apis.serpapi_client import SerpApiError, locate_store
@@ -20,8 +22,6 @@ MATCH_THRESHOLD = 0.6
 ANY_BRAND_COVERAGE = 0.6
 # Listings this many times pricier than the picked product are usually cases/multipacks.
 MAX_PRICE_RATIO = 3
-# Sellers named like a website ("zopha.co") have no storefront to look up.
-_WEBSITE_NAME = re.compile(r"\.[a-z]{2,}$", re.IGNORECASE)
 
 
 def _matching_offers(item, offers):
@@ -60,11 +60,34 @@ def _new_store(name):
     return {
         "name": name,
         "nearby": False,
+        "confirmed": False,
         "distance": None,
         "distanceSource": None,
         "address": None,
         "inventory": {},
     }
+
+
+def _confirm_stores(stores, lat, lng, api_key, max_lookups, warnings):
+    """Google Maps lookups (one credit each, cached 30 days) for stores that need
+    confirming, most useful first. Fills in the address and any missing distance."""
+    if lat is None or lng is None or max_lookups <= 0:
+        return
+    pending = [store for store in stores if store["needsConfirmation"]]
+    pending.sort(key=lambda store: -len(store["inventory"]))
+    for store in pending[:max_lookups]:
+        try:
+            place = locate_store(store["name"], lat, lng, api_key)
+        except SerpApiError as error:
+            warnings.append(f"Store location lookup stopped: {error}")
+            return
+        if not place:
+            continue
+        store["confirmed"] = True
+        store["address"] = place["address"]
+        if store["distance"] is None:
+            store["distance"] = round(haversine_miles(lat, lng, place["lat"], place["lng"]), 1)
+            store["distanceSource"] = "google_maps"
 
 
 def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_lookups=4):
@@ -77,7 +100,7 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
 
     stores = {}
 
-    # A store is "local" if Google tagged any of its listings as nearby.
+    # Google only tags local inventory ("Nearby, 2 mi") for physical stores.
     for offers, _ in fetched.values():
         for offer in offers:
             store = stores.setdefault(offer["store"], _new_store(offer["store"]))
@@ -89,6 +112,12 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
                 store["distance"] = offer["distance"]
                 store["distanceSource"] = "google_shopping"
 
+    candidates = {
+        name: store for name, store in stores.items()
+        if is_store_candidate(name, store["nearby"])
+    }
+
+    matched_anywhere = set()
     for item in items:
         offers, _ = fetched[item.query]
         best_by_store = {}
@@ -96,12 +125,13 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
             store_name = candidate[1]["store"]
             if _is_better(item, candidate, best_by_store.get(store_name)):
                 best_by_store[store_name] = candidate
-
-        if not best_by_store:
-            warnings.append(f'No store listings matched "{item.title}" in {location}.')
+        if best_by_store:
+            matched_anywhere.add(item.id)
 
         for store_name, (score, offer) in best_by_store.items():
-            stores[store_name]["inventory"][item.id] = {
+            if store_name not in candidates:
+                continue
+            candidates[store_name]["inventory"][item.id] = {
                 "price_cents": round(offer["price"] * 100),
                 "availability": "in_stock",
                 "title": offer["title"],
@@ -111,25 +141,20 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
                 "match": "exact" if score == 1.0 else "similar",
             }
 
-    # Nearby stores without a distance: ask Google Maps (one credit each,
-    # cached for 30 days), most useful stores first.
-    if lat is not None and lng is not None and max_store_lookups > 0:
-        pending = [
-            store for store in stores.values()
-            if store["nearby"] and store["distance"] is None and store["inventory"]
-            and not _WEBSITE_NAME.search(store["name"])
-        ]
-        pending.sort(key=lambda store: -len(store["inventory"]))
-        for store in pending[:max_store_lookups]:
-            try:
-                place = locate_store(store["name"], lat, lng, api_key)
-            except SerpApiError as error:
-                warnings.append(f"Store distance lookup stopped: {error}")
-                break
-            if place:
-                store["distance"] = round(haversine_miles(lat, lng, place["lat"], place["lng"]), 1)
-                store["distanceSource"] = "google_maps"
-                store["address"] = place["address"]
+    stocked = [store for store in candidates.values() if store["inventory"]]
+    for store in stocked:
+        store["needsConfirmation"] = needs_confirmation(store["name"], store["distance"])
+    _confirm_stores(stocked, lat, lng, api_key, max_store_lookups, warnings)
+    physical = [store for store in stocked if store["confirmed"] or not store["needsConfirmation"]]
+
+    carried = {item_id for store in physical for item_id in store["inventory"]}
+    for item in items:
+        if item.id in carried:
+            continue
+        if item.id in matched_anywhere:
+            warnings.append(f'Only online sellers have "{item.title}", so no store below carries it.')
+        else:
+            warnings.append(f'No listings matched "{item.title}" in {location}.')
 
     store_list = [
         {
@@ -140,7 +165,7 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
             ),
             "inventory": store["inventory"],
         }
-        for store in stores.values()
+        for store in physical
     ]
 
     ranked = compare_stores(
@@ -160,7 +185,6 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
         "stores": [
             {
                 "name": result["name"],
-                "kind": "local" if stores[result["name"]]["nearby"] else "online",
                 "total": round(result["price"], 2),
                 "distance": result["distance"],
                 "driveMinutes": result["driveMinutes"],

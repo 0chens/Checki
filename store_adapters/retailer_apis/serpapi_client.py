@@ -229,13 +229,43 @@ def _store_tokens(name: str) -> set[str]:
     return tokens - _GENERIC_STORE_WORDS
 
 
-def locate_store(store_name: str, lat: float, lng: float, api_key: str) -> dict | None:
-    """Find the nearest branch of a store around (lat, lng) with Google Maps.
+def _same_store(wanted_name: str, place_title: str) -> bool:
+    """Does a Google Maps place look like the seller we searched for?"""
+    wanted = _store_tokens(wanted_name)
+    if not wanted or wanted <= _store_tokens(place_title):
+        return True
+    # Website-style names run words together: "shopmarketbasket" vs "Market Basket".
+    squashed_wanted = re.sub(r"[^a-z0-9]", "", wanted_name.lower())
+    squashed_title = re.sub(r"[^a-z0-9]", "", place_title.lower())
+    return len(squashed_title) >= 5 and squashed_title in squashed_wanted
 
+
+# Google Maps place types that mean "a shop you can buy groceries in".
+_RETAIL_PLACE_WORDS = (
+    "store", "market", "grocery", "pharmacy", "drugstore", "convenience",
+    "bodega", "deli", "bakery", "butcher", "wholesale", "warehouse club",
+    "gas station",
+)
+
+
+def _is_retail_place(place: dict) -> bool:
+    kinds = place.get("type") or []
+    if isinstance(kinds, str):
+        kinds = [kinds]
+    kinds = [*kinds, *(place.get("types") or [])]
+    text = " ".join(str(kind).lower() for kind in kinds)
+    return any(word in text for word in _RETAIL_PLACE_WORDS)
+
+
+def locate_store(store_name: str, lat: float, lng: float, api_key: str) -> dict | None:
+    """Find the nearest physical branch of a store around (lat, lng) with Google Maps.
+
+    Only places Google classifies as a shop count (grocery, convenience store,
+    pharmacy, ...), so "Little Sprouts day care" never stands in for "Sprouts".
     Costs one search credit per uncached store/area pair.
-    Returns {"title", "address", "lat", "lng"} or None.
+    Returns {"title", "address", "type", "lat", "lng"} or None.
     """
-    query = re.sub(r"\.(com|net|org)$", "", store_name.strip(), flags=re.IGNORECASE)
+    query = re.sub(r"\.[a-z]{2,6}$", "", store_name.strip(), flags=re.IGNORECASE)
     params = {
         "engine": "google_maps",
         "type": "search",
@@ -250,18 +280,18 @@ def locate_store(store_name: str, lat: float, lng: float, api_key: str) -> dict 
     if data.get("place_results"):
         places.append(data["place_results"])
 
-    wanted = _store_tokens(query)
     candidates = []
     for place in places:
         gps = place.get("gps_coordinates") or {}
         if "latitude" not in gps or "longitude" not in gps:
             continue
         title = place.get("title") or ""
-        if wanted and not wanted <= _store_tokens(title):
+        if not _same_store(query, title) or not _is_retail_place(place):
             continue
         candidates.append({
             "title": title,
             "address": place.get("address"),
+            "type": place.get("type") if isinstance(place.get("type"), str) else None,
             "lat": gps["latitude"],
             "lng": gps["longitude"],
         })
