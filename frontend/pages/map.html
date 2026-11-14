@@ -1,0 +1,204 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Checki · Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; display: flex; background: #000; color: #eee; font: 14px/1.4 system-ui, sans-serif; }
+    a { color: #60a5fa; text-decoration: none; }
+
+    #sidebar { width: 340px; display: flex; flex-direction: column; border-right: 1px solid #222; }
+    header { padding: 16px; border-bottom: 1px solid #222; display: flex; align-items: center; justify-content: space-between; }
+    h1 { margin: 0; font-size: 18px; }
+    select { background: #111; color: #eee; border: 1px solid #333; border-radius: 6px; padding: 4px 8px; font: inherit; }
+    #status { padding: 12px 16px 4px; color: #888; }
+    #list { flex: 1; overflow-y: auto; margin: 0; padding: 0 8px 8px; list-style: none; }
+    .store { padding: 12px; border-radius: 8px; cursor: pointer; }
+    .store:hover, .store.active { background: #161616; }
+    .name { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+    .badge { font-size: 12px; font-weight: 500; white-space: nowrap; }
+    .open { color: #4ade80; }
+    .closed { color: #f87171; }
+    .meta { color: #999; font-size: 13px; }
+    .travel { margin-top: 4px; }
+
+    .maplibregl-popup-content { color: #111; font-weight: 600; }
+
+    main { flex: 1; position: relative; }
+    #map { position: absolute; inset: 0; }
+    #search-here { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: none;
+      padding: 8px 16px; border: 0; border-radius: 999px; background: #000; color: #fff; font: inherit; cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+
+    @media (max-width: 700px) {
+      body { flex-direction: column-reverse; }
+      #sidebar { width: auto; height: 45vh; border-right: 0; border-top: 1px solid #222; }
+    }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <header>
+      <h1>Grocery stores</h1>
+      <select id="mode">
+        <option value="DRIVE">Drive</option>
+        <option value="WALK">Walk</option>
+        <option value="TRANSIT">Transit</option>
+      </select>
+    </header>
+    <div id="status">Loading…</div>
+    <ul id="list"></ul>
+  </aside>
+  <main>
+    <div id="map"></div>
+    <button id="search-here">Search this area</button>
+  </main>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script>
+    const DEFAULT_CENTER = [-71.0892, 42.3398]; // Northeastern, used if location is blocked
+    const MODE_WORDS = { DRIVE: 'drive', WALK: 'walk', TRANSIT: 'by transit' };
+
+    const list = document.getElementById('list');
+    const statusEl = document.getElementById('status');
+    const modeSelect = document.getElementById('mode');
+    const searchHere = document.getElementById('search-here');
+    let origin = null; // the user's [lng, lat], once they allow location
+    let stores = [];
+    let searched = false;
+
+    const map = new maplibregl.Map({
+      container: 'map',
+      style: 'https://tiles.openfreemap.org/styles/liberty',
+      center: DEFAULT_CENTER,
+      zoom: 14
+    });
+
+    map.on('load', () => {
+      map.addSource('stores', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      map.addLayer({
+        id: 'stores', type: 'circle', source: 'stores',
+        paint: { 'circle-radius': 7, 'circle-color': '#e11d48', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' }
+      });
+      map.addLayer({
+        id: 'stores-active', type: 'circle', source: 'stores', filter: ['==', ['get', 'id'], ''],
+        paint: { 'circle-radius': 10, 'circle-color': '#e11d48', 'circle-stroke-width': 3, 'circle-stroke-color': '#000' }
+      });
+
+      // Hovering a dot shows the store's name and highlights it in the list
+      const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false });
+      map.on('mouseenter', 'stores', e => {
+        map.getCanvas().style.cursor = 'pointer';
+        const f = e.features[0];
+        popup.setLngLat(f.geometry.coordinates).setText(f.properties.name).addTo(map);
+        highlight(f.properties.id);
+      });
+      map.on('mouseleave', 'stores', () => {
+        map.getCanvas().style.cursor = '';
+        popup.remove();
+        highlight('');
+      });
+      map.on('click', 'stores', e => {
+        document.querySelector(`[data-id="${e.features[0].properties.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+
+      navigator.geolocation.getCurrentPosition(p => {
+        origin = [p.coords.longitude, p.coords.latitude];
+        new maplibregl.Marker().setLngLat(origin).addTo(map);
+        map.jumpTo({ center: origin, zoom: 14 }, { fromCode: true });
+        search();
+      }, () => search(), { timeout: 10000 });
+    });
+
+    // Offer a new search after the user moves the map themselves
+    map.on('moveend', e => { if (searched && !e.fromCode) searchHere.style.display = 'block'; });
+    searchHere.onclick = search;
+    modeSelect.onchange = search;
+
+    async function search() {
+      searched = true;
+      searchHere.style.display = 'none';
+      statusEl.textContent = 'Finding grocery stores…';
+      const center = map.getCenter();
+      const radius = Math.round(center.distanceTo(map.getBounds().getNorthEast()));
+      const body = {
+        lat: center.lat, lng: center.lng, mode: modeSelect.value,
+        radius: Math.min(50000, Math.max(100, radius)),
+        origin: origin && { lat: origin[1], lng: origin[0] }
+      };
+      try {
+        const res = await fetch('/api/stores', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail);
+        stores = data;
+        render();
+      } catch (err) {
+        statusEl.textContent = err instanceof TypeError ? "Can't reach the backend. Is it running?" : err.message;
+      }
+    }
+
+    function render() {
+      map.getSource('stores').setData({
+        type: 'FeatureCollection',
+        features: stores.map(s => ({
+          type: 'Feature',
+          properties: { id: s.id, name: s.name },
+          geometry: { type: 'Point', coordinates: [s.lng, s.lat] }
+        }))
+      });
+
+      statusEl.textContent = stores.length ? `${stores.length} stores in this area` : 'No grocery stores found here.';
+      if (stores.length && !origin) statusEl.textContent += ' · allow location to see travel times';
+
+      list.innerHTML = '';
+      for (const s of stores) {
+        const li = document.createElement('li');
+        li.className = 'store';
+        li.dataset.id = s.id;
+        li.innerHTML = `
+          <div class="name"><span>${esc(s.name)}</span>${openBadge(s.open_now)}</div>
+          <div class="meta">${esc(s.address || '')}</div>
+          <div class="meta">${esc(todaysHours(s.hours))}${s.phone ? ` · <a href="tel:${esc(s.phone)}">${esc(s.phone)}</a>` : ''}</div>
+          ${s.travel ? `<div class="travel">${travelText(s.travel)}</div>` : ''}`;
+        li.onmouseenter = () => highlight(s.id);
+        li.onmouseleave = () => highlight('');
+        li.onclick = () => map.flyTo({ center: [s.lng, s.lat], zoom: 16 }, { fromCode: true });
+        list.appendChild(li);
+      }
+    }
+
+    function highlight(id) {
+      map.setFilter('stores-active', ['==', ['get', 'id'], id]);
+      list.querySelectorAll('.store').forEach(li => li.classList.toggle('active', li.dataset.id === id));
+    }
+
+    function openBadge(openNow) {
+      if (openNow === true) return '<span class="badge open">Open</span>';
+      if (openNow === false) return '<span class="badge closed">Closed</span>';
+      return '';
+    }
+
+    function todaysHours(hours) {
+      // Google lists hours Monday first; getDay() counts from Sunday
+      const today = hours[(new Date().getDay() + 6) % 7];
+      return today ? 'Today ' + today.replace(/^[^:]+:\s*/, '') : '';
+    }
+
+    function travelText({ seconds, meters }) {
+      const mins = Math.max(1, Math.round(seconds / 60));
+      return `${mins} min ${MODE_WORDS[modeSelect.value]} · ${(meters / 1609.34).toFixed(1)} mi`;
+    }
+
+    function esc(text) {
+      return String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+    }
+  </script>
+</body>
+</html>

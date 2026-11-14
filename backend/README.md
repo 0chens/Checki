@@ -12,10 +12,16 @@ python -m venv .venv
 .venv/Scripts/python -m pip install -r backend/requirements.txt   # macOS/Linux: .venv/bin/python
 ```
 
-Put your key in a `.env` file at the repo root (it is gitignored):
+Put your keys in a `.env` file at the repo root (it is gitignored):
 
 ```
 SERPAPI_API_KEY=your-key-here
+# Store map: one Google key with Places API (New) and Routes API enabled
+GOOGLE_PLACES_API_KEY=your-google-key
+GOOGLE_DISTANCE_MATRIX_API_KEY=your-google-key
+# Optional: Kroger price and stock (https://developer.kroger.com/)
+KROGER_CLIENT_ID=
+KROGER_CLIENT_SECRET=
 ```
 
 Then start the API on port 8000:
@@ -35,6 +41,8 @@ Interactive docs: http://127.0.0.1:8000/docs
 | GET | `/api/locations?q=` | Location autocomplete | free |
 | GET | `/api/products/search?q=&location=` | Google Shopping results grouped by product | 1 search unless cached |
 | POST | `/api/compare` | Price the whole list at every nearby physical store | reuses cached searches; up to `SERPAPI_MAX_STORE_LOOKUPS` Google Maps lookups to confirm stores |
+| POST | `/api/stores` | Grocery stores near a point with phone and hours (Google Places), plus travel times from `origin` (Google Routes API) | none; uses Google Maps Platform usage |
+| GET | `/api/kroger/products?q=&location_id=` | Price and stock at one Kroger store (Kroger Public API) | none |
 
 ## How a comparison works
 

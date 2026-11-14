@@ -1,3 +1,4 @@
+import httpx
 from fastapi import APIRouter, HTTPException, Query
 
 from backend.app.core.config import get_settings
@@ -7,8 +8,11 @@ from backend.app.schemas.grocery import (
     Location,
     SearchResponse,
 )
+from backend.app.schemas.stores import NearbyStore, StoreSearch
 from backend.app.services.catalog import search_products
 from backend.app.services.comparison import compare_list
+from integrations.distance_matrix import travel_times
+from integrations.google_places import nearby_grocery_stores
 from store_adapters.retailer_apis.kroger import KrogerClient, KrogerError
 from store_adapters.retailer_apis.kroger import Product as KrogerProduct
 from store_adapters.retailer_apis.serpapi_client import SerpApiError, search_locations
@@ -91,3 +95,23 @@ def kroger_products(
         return kroger.search_products(q.strip(), location_id)
     except KrogerError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
+
+
+@router.post("/stores", response_model=list[NearbyStore])
+def nearby_stores(search: StoreSearch):
+    """Grocery stores near a point (Google Places), with travel times from `origin` (Routes API)."""
+    try:
+        stores = nearby_grocery_stores(search.lat, search.lng, search.radius)
+        if search.origin:
+            times = travel_times(
+                (search.origin.lat, search.origin.lng),
+                [(store["lat"], store["lng"]) for store in stores],
+                search.mode,
+            )
+            for store, time in zip(stores, times):
+                store["travel"] = time
+    except RuntimeError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    except httpx.HTTPStatusError as error:
+        raise HTTPException(status_code=502, detail=f"Google API error: {error.response.text}") from None
+    return stores
