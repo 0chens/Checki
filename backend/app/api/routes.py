@@ -9,9 +9,12 @@ from backend.app.schemas.grocery import (
 )
 from backend.app.services.catalog import search_products
 from backend.app.services.comparison import compare_list
+from store_adapters.retailer_apis.kroger import KrogerClient, KrogerError
+from store_adapters.retailer_apis.kroger import Product as KrogerProduct
 from store_adapters.retailer_apis.serpapi_client import SerpApiError, search_locations
 
 router = APIRouter(prefix="/api")
+kroger = KrogerClient()
 
 
 def _require_api_key() -> str:
@@ -75,4 +78,16 @@ def compare(request: CompareRequest):
             max_store_lookups=settings.max_store_lookups,
         )
     except SerpApiError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from None
+
+
+@router.get("/kroger/products", response_model=list[KrogerProduct])
+def kroger_products(
+    q: str = Query(min_length=2, max_length=200),
+    location_id: str = Query(min_length=1, max_length=20),
+):
+    """Price and stock at one Kroger store. `location_id` comes from Kroger's /locations API."""
+    try:
+        return kroger.search_products(q.strip(), location_id)
+    except KrogerError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
