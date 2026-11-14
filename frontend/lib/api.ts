@@ -156,3 +156,38 @@ export function compareList(location: SavedLocation, items: ListItem[], signal?:
     }),
   });
 }
+
+export type TravelMode = "DRIVE" | "WALK" | "TRANSIT";
+
+export type Coordinates = { lat: number; lng: number };
+
+/** The circle to search for stores in (radius in metres). */
+export type StoreArea = Coordinates & { radius: number };
+
+/** A grocery store from Google Places, for the store map. */
+export type NearbyStore = {
+  id: string;
+  name: string;
+  address: string | null;
+  lat: number;
+  lng: number;
+  phone: string | null;
+  openNow: boolean | null;
+  hours: string[]; // Monday first, e.g. "Monday: 7:00 AM – 10:00 PM"
+  mapsUrl: string | null;
+  travel: { seconds: number; meters: number } | null;
+};
+
+export function findStores(
+  area: StoreArea,
+  mode: TravelMode,
+  origin: Coordinates | null,
+  signal?: AbortSignal,
+) {
+  return request<NearbyStore[]>("/api/stores", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal,
+    body: JSON.stringify({ ...area, mode, origin }),
+  });
+}

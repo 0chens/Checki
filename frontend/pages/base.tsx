@@ -11,6 +11,7 @@ import {
 import { usePersistentState, useHashRoute } from "../lib/utils";
 import ComparePage from "./compare";
 import GroceryListPage from "./groceryList";
+import MapPage from "./map";
 
 export type SearchState =
   | { status: "idle"; query: string }
@@ -26,6 +27,10 @@ const HEADINGS = {
   compare: {
     title: "Find your best grocery store.",
     subtitle: "Compare your entire grocery list by price or distance.",
+  },
+  map: {
+    title: "See grocery stores near you.",
+    subtitle: "Check hours, call ahead, and see how long it takes to get there.",
   },
 };
 
@@ -122,6 +127,9 @@ export default function Checki() {
           <a href="#/compare" aria-current={route === "compare" ? "page" : undefined}>
             2 · Compare stores
           </a>
+          <a href="#/map" aria-current={route === "map" ? "page" : undefined}>
+            3 · Store map
+          </a>
         </nav>
       </header>
 
@@ -139,8 +147,10 @@ export default function Checki() {
             onRemoveItem={removeItem}
             onClearList={() => setItems([])}
           />
-        ) : (
+        ) : route === "compare" ? (
           <ComparePage location={location} items={items} />
+        ) : (
+          <MapPage location={location} />
         )}
       </div>
     </main>

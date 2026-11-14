@@ -191,3 +191,31 @@ footer { margin-top: 18px; font-size: 11px; line-height: 1.6; }
   .search-bar .primary { padding: 11px 14px; }
   .line { flex-direction: column; gap: 2px; }
 }
+
+/* Store map page */
+.map-layout { display: grid; gap: 20px; }
+.map-frame { position: relative; order: -1; height: 420px; border: 1px solid var(--teal); border-radius: 18px; overflow: hidden; background: var(--mist); }
+.map-canvas { position: absolute; inset: 0; }
+.search-here { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; border: 0; cursor: pointer; box-shadow: 0 6px 20px #03192640; }
+.map-sidebar { display: grid; gap: 14px; align-content: start; }
+.map-status { margin: 0; font-size: 13px; color: var(--muted); }
+.nearby-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.nearby-list .store-card:first-child { border-color: var(--mist); }
+.nearby-card { padding: 14px 16px; }
+.nearby-card.is-active, .nearby-list .nearby-card.is-active { border-color: var(--teal); background: #77aca240; }
+.nearby-card h3 { justify-content: space-between; flex-wrap: nowrap; font-size: 15px; }
+.store-name { padding: 0; font-size: inherit; font-weight: inherit; text-align: left; text-decoration: none; }
+.store-name:hover { text-decoration: underline; }
+.nearby-card .best, .closed-tag { flex-shrink: 0; white-space: nowrap; }
+.closed-tag { padding: 4px 8px; border-radius: 10px; background: #9b3d2a1f; color: var(--alert); font-size: 10px; }
+.nearby-card p { margin: 4px 0 0; font-size: 12px; line-height: 1.5; }
+.nearby-card .address { color: var(--muted); }
+.nearby-card a { color: inherit; }
+.nearby-card .travel { margin-top: 8px; font-size: 13px; font-weight: 650; }
+.maplibregl-popup-content { padding: 7px 11px; border-radius: 10px; color: var(--navy); font: 600 13px Inter, "Segoe UI", Arial, sans-serif; }
+
+@media (min-width: 860px) {
+  .map-layout { grid-template-columns: 300px minmax(0, 1fr); gap: 28px; align-items: start; }
+  .map-frame { order: 0; position: sticky; top: 16px; height: 600px; }
+  .map-sidebar { max-height: 600px; overflow-y: auto; padding-right: 4px; }
+}
