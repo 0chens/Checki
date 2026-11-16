@@ -16,16 +16,19 @@ The pages load live data from the backend, so start it too (see
 
 - `main.tsx` renders `pages/base.tsx` and imports `styles/base.css`.
 - `pages/base.tsx`: app shell (header, location picker, step tabs). It also
-  holds the grocery list (saved in localStorage) and the current search.
+  holds the grocery list (saved in localStorage), the current search, and the
+  store comparison and its filters, which the compare page and the map share.
   Routes are hash-based: `#/list`, `#/compare` and `#/map`.
 - `pages/groceryList.tsx`: search products, tap to add/remove, set quantities
   and "any brand".
 - `pages/compare.tsx`: ranks stores for the whole list by price or distance,
   with budget/distance filters.
-- `pages/map.tsx`: nearby grocery stores on a MapLibre map (free OpenFreeMap
-  tiles) with hours, phone numbers and travel times from Google. Uses the
-  browser's location for travel times; "Search this area" reloads after the
-  map is moved.
+- `pages/map.tsx`: the stores the compare page shows (same filters, same
+  order) on a MapLibre map (free OpenFreeMap tiles). Each store's branch,
+  hours and phone number come from Google Places; travel times come from
+  Google Routes, using the browser's location.
+- `lib/comparison.ts`: fetches the comparison and applies the compare filters,
+  for both pages.
 - `components/locationPicker.tsx`: city autocomplete.
 - `components/searchBox.tsx`: grocery search bar with autocomplete. Suggestions
   come from `lib/groceryTerms.ts` (common grocery items, matched in the browser,

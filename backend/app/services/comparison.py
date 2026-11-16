@@ -11,10 +11,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 from backend.app.services.catalog import fetch_offers
 from backend.app.services.inventory import compare_stores
-from backend.app.services.physical_stores import is_store_candidate, needs_confirmation
-from integrations.distance_matrix.estimate import estimate_drive_minutes, haversine_miles
+from backend.app.services.physical_stores import (
+    confirm_stores,
+    is_store_candidate,
+    needs_confirmation,
+)
+from integrations.distance_matrix.estimate import estimate_drive_minutes
 from store_adapters.matching.product_match import match_score, query_coverage
-from store_adapters.retailer_apis.serpapi_client import SerpApiError, locate_store
 
 # Below this title similarity a listing is treated as a different product.
 MATCH_THRESHOLD = 0.6
@@ -66,28 +69,6 @@ def _new_store(name):
         "address": None,
         "inventory": {},
     }
-
-
-def _confirm_stores(stores, lat, lng, api_key, max_lookups, warnings):
-    """Google Maps lookups (one credit each, cached 30 days) for stores that need
-    confirming, most useful first. Fills in the address and any missing distance."""
-    if lat is None or lng is None or max_lookups <= 0:
-        return
-    pending = [store for store in stores if store["needsConfirmation"]]
-    pending.sort(key=lambda store: -len(store["inventory"]))
-    for store in pending[:max_lookups]:
-        try:
-            place = locate_store(store["name"], lat, lng, api_key)
-        except SerpApiError as error:
-            warnings.append(f"Store location lookup stopped: {error}")
-            return
-        if not place:
-            continue
-        store["confirmed"] = True
-        store["address"] = place["address"]
-        if store["distance"] is None:
-            store["distance"] = round(haversine_miles(lat, lng, place["lat"], place["lng"]), 1)
-            store["distanceSource"] = "google_maps"
 
 
 def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_lookups=4):
@@ -144,7 +125,7 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
     stocked = [store for store in candidates.values() if store["inventory"]]
     for store in stocked:
         store["needsConfirmation"] = needs_confirmation(store["name"], store["distance"])
-    _confirm_stores(stocked, lat, lng, api_key, max_store_lookups, warnings)
+    confirm_stores(stocked, lat, lng, api_key, max_store_lookups, warnings)
     physical = [store for store in stocked if store["confirmed"] or not store["needsConfirmation"]]
 
     carried = {item_id for store in physical for item_id in store["inventory"]}

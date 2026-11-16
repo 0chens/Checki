@@ -94,7 +94,9 @@ export default function GroceryListPage({
               <span className="list-badge">Updated {timeAgo(data.fetchedAt)}</span>
             </div>
             {data.products.length === 0 && (
-              <p className="empty">No products found. Try fewer or different words.</p>
+              <p className="empty">
+                No stores near {location.label} carry this. Try fewer or different words.
+              </p>
             )}
             <div className={`product-grid${search.status === "loading" ? " is-stale" : ""}`}>
               {data.products.map((product) => (

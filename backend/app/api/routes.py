@@ -8,17 +8,22 @@ from backend.app.schemas.grocery import (
     Location,
     SearchResponse,
 )
-from backend.app.schemas.stores import NearbyStore, StoreSearch
+from backend.app.schemas.stores import (
+    LocatedStore,
+    LocateStores,
+    NearbyStore,
+    StoreSearch,
+    Travel,
+    TravelRequest,
+)
 from backend.app.services.catalog import search_products
 from backend.app.services.comparison import compare_list
+from backend.app.services.store_map import locate_stores
 from integrations.distance_matrix import travel_times
 from integrations.google_places import nearby_grocery_stores
-from store_adapters.retailer_apis.kroger import KrogerClient, KrogerError
-from store_adapters.retailer_apis.kroger import Product as KrogerProduct
 from store_adapters.retailer_apis.serpapi_client import SerpApiError, search_locations
 
 router = APIRouter(prefix="/api")
-kroger = KrogerClient()
 
 
 def _require_api_key() -> str:
@@ -29,6 +34,16 @@ def _require_api_key() -> str:
             detail="SERPAPI_API_KEY is not set. Add it to the .env file in the repo root.",
         )
     return key
+
+
+def _coordinates(location: str, lat: float | None, lng: float | None):
+    """The point to find stores around. Without one, only the default city has a known centre."""
+    settings = get_settings()
+    if lat is not None and lng is not None:
+        return lat, lng
+    if location == settings.default_location:
+        return settings.default_lat, settings.default_lng
+    return None, None
 
 
 @router.get("/health")
@@ -50,11 +65,27 @@ def locations(q: str = Query(min_length=2, max_length=80)):
 def product_search(
     q: str = Query(min_length=2, max_length=200),
     location: str | None = Query(default=None, max_length=200),
+    lat: float | None = Query(default=None, ge=-90, le=90),
+    lng: float | None = Query(default=None, ge=-180, le=180),
 ):
-    """Live Google Shopping results grouped by product (1 credit unless cached)."""
+    """Live Google Shopping results from physical stores, grouped by product.
+
+    1 credit unless cached, plus up to SERPAPI_MAX_STORE_LOOKUPS Google Maps
+    lookups (cached 30 days) to confirm stores, the same check the comparison uses.
+    """
     api_key = _require_api_key()
+    settings = get_settings()
+    location = location or settings.default_location
+    lat, lng = _coordinates(location, lat, lng)
     try:
-        return search_products(q.strip(), location or get_settings().default_location, api_key)
+        return search_products(
+            q.strip(),
+            location,
+            lat,
+            lng,
+            api_key,
+            max_store_lookups=settings.max_store_lookups,
+        )
     except SerpApiError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
 
@@ -65,12 +96,7 @@ def compare(request: CompareRequest):
     api_key = _require_api_key()
     settings = get_settings()
     location = request.location or settings.default_location
-    lat, lng = request.lat, request.lng
-    if lat is None or lng is None:
-        if location == settings.default_location:
-            lat, lng = settings.default_lat, settings.default_lng
-        else:
-            lat = lng = None
+    lat, lng = _coordinates(location, request.lat, request.lng)
     try:
         return compare_list(
             request.items,
@@ -82,18 +108,6 @@ def compare(request: CompareRequest):
             max_store_lookups=settings.max_store_lookups,
         )
     except SerpApiError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from None
-
-
-@router.get("/kroger/products", response_model=list[KrogerProduct])
-def kroger_products(
-    q: str = Query(min_length=2, max_length=200),
-    location_id: str = Query(min_length=1, max_length=20),
-):
-    """Price and stock at one Kroger store. `location_id` comes from Kroger's /locations API."""
-    try:
-        return kroger.search_products(q.strip(), location_id)
-    except KrogerError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
 
 
@@ -115,3 +129,29 @@ def nearby_stores(search: StoreSearch):
     except httpx.HTTPStatusError as error:
         raise HTTPException(status_code=502, detail=f"Google API error: {error.response.text}") from None
     return stores
+
+
+@router.post("/stores/locate", response_model=list[LocatedStore])
+def locate_compared_stores(request: LocateStores):
+    """Find each compared store's branch with Google Places, so the map shows the compare page's stores."""
+    try:
+        return locate_stores(request.stores, request.lat, request.lng)
+    except RuntimeError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    except httpx.HTTPStatusError as error:
+        raise HTTPException(status_code=502, detail=f"Google API error: {error.response.text}") from None
+
+
+@router.post("/travel", response_model=list[Travel | None])
+def travel(request: TravelRequest):
+    """Travel time and distance from `origin` to each destination (Google Routes API)."""
+    try:
+        return travel_times(
+            (request.origin.lat, request.origin.lng),
+            [(point.lat, point.lng) for point in request.destinations],
+            request.mode,
+        )
+    except RuntimeError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    except httpx.HTTPStatusError as error:
+        raise HTTPException(status_code=502, detail=f"Google API error: {error.response.text}") from None

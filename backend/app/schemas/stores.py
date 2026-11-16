@@ -34,3 +34,27 @@ class NearbyStore(BaseModel):
     hours: list[str] = []  # Monday first
     mapsUrl: str | None = None
     travel: Travel | None = None
+
+
+class StoreToLocate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)  # as the comparison names it
+    address: str | None = Field(default=None, max_length=300)
+
+
+class LocateStores(BaseModel):
+    """The compare page's stores, to find on the map near (lat, lng)."""
+
+    stores: list[StoreToLocate] = Field(min_length=1, max_length=40)
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+
+
+class LocatedStore(BaseModel):
+    storeName: str
+    place: NearbyStore | None = None  # None when Google Places has no matching branch
+
+
+class TravelRequest(BaseModel):
+    origin: Point
+    destinations: list[Point] = Field(min_length=1, max_length=25)
+    mode: Literal["DRIVE", "WALK", "TRANSIT"] = "DRIVE"

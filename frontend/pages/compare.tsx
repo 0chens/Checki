@@ -1,64 +1,34 @@
-import { useEffect, useState } from "react";
+import type { ListItem, SavedLocation, StoreResult } from "../lib/api";
 import {
-  type CompareResponse,
-  compareList,
-  type ListItem,
-  type SavedLocation,
-  type StoreResult,
-} from "../lib/api";
+  arrangeStores,
+  type CompareFilters,
+  type CompareState,
+  DEFAULT_FILTERS,
+  DISTANCE_CEILING,
+  type SortOrder,
+} from "../lib/comparison";
 import { money, timeAgo } from "../lib/utils";
-
-type SortOrder = "price" | "distance";
-
-type CompareState =
-  | { status: "loading"; data?: CompareResponse }
-  | { status: "done"; data: CompareResponse }
-  | { status: "error"; error: string; data?: CompareResponse };
-
-const DEFAULT_MAX_DISTANCE = 10;
-// The top of the distance slider means "any distance".
-const DISTANCE_CEILING = 25;
 
 type Props = {
   location: SavedLocation;
   items: ListItem[];
+  // Fetched in base.tsx so the store map shows these same stores.
+  comparison: CompareState;
+  onRetry: () => void;
+  filters: CompareFilters;
+  onFiltersChange: (filters: CompareFilters) => void;
 };
 
-export default function ComparePage({ location, items }: Props) {
-  const [state, setState] = useState<CompareState>({ status: "loading" });
-  const [retry, setRetry] = useState(0);
-  // figure out different constants as starting states
-  const [maxPrice, setMaxPrice] = useState<number | null>(null); // null = no limit
-  const [maxDistance, setMaxDistance] = useState(DEFAULT_MAX_DISTANCE);
-  const [sortOrder, setSortOrder] = useState<SortOrder>("price");
-  const [fullListOnly, setFullListOnly] = useState(false);
-
-  // Refetch only when something the backend uses changes.
-  const requestKey = JSON.stringify([
-    location.canonicalName,
-    items.map((item) => [item.id, item.quantity, item.anyBrand]),
-  ]);
-
-  useEffect(() => {
-    if (items.length === 0) return;
-    const controller = new AbortController();
-    setState((previous) => ({ status: "loading", data: previous.data }));
-    compareList(location, items, controller.signal)
-      .then((data) => setState({ status: "done", data }))
-      .catch((error: Error) => {
-        if (!controller.signal.aborted) {
-          setState((previous) => ({ status: "error", error: error.message, data: previous.data }));
-        }
-      });
-    return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestKey, retry]);
+export default function ComparePage({ location, items, comparison: state, onRetry, filters, onFiltersChange }: Props) {
+  const { maxPrice, maxDistance, sortOrder, fullListOnly } = filters;
+  const update = (changes: Partial<CompareFilters>) => onFiltersChange({ ...filters, ...changes });
+  const setMaxPrice = (value: number | null) => update({ maxPrice: value });
+  const setMaxDistance = (value: number) => update({ maxDistance: value });
+  const setSortOrder = (value: SortOrder) => update({ sortOrder: value });
+  const setFullListOnly = (value: boolean) => update({ fullListOnly: value });
 
   function resetFilters() {
-    setMaxPrice(null);
-    setMaxDistance(DEFAULT_MAX_DISTANCE);
-    setSortOrder("price");
-    setFullListOnly(false);
+    onFiltersChange(DEFAULT_FILTERS);
   }
 
   if (items.length === 0) {
@@ -70,37 +40,11 @@ export default function ComparePage({ location, items }: Props) {
     );
   }
 
-  const data = state.data;
+  const data = "data" in state ? state.data : undefined;
+  const loading = state.status === "loading" || state.status === "idle";
   const stores = data?.stores ?? [];
-  const priceCeiling = Math.max(10, Math.ceil(Math.max(0, ...stores.map((store) => store.total))));
-  const priceLimit = maxPrice === null ? priceCeiling : Math.min(maxPrice, priceCeiling);
-  const anyDistance = maxDistance >= DISTANCE_CEILING;
-
-  const visibleStores = stores.filter(
-    (store) =>
-      store.total <= priceLimit &&
-      (anyDistance || store.distance === null || store.distance <= maxDistance) &&
-      (!fullListOnly || store.itemsFound === store.itemsTotal),
-  );
-
-  const distanceOf = (store: StoreResult) => store.distance ?? Infinity;
-  const byPriority = (a: StoreResult, b: StoreResult) =>
-    sortOrder === "price"
-      ? a.total - b.total || distanceOf(a) - distanceOf(b)
-      : distanceOf(a) - distanceOf(b) || a.total - b.total;
-
-  const fullStores = visibleStores.filter((store) => store.itemsFound === store.itemsTotal).sort(byPriority);
-  const partialStores = visibleStores
-    .filter((store) => store.itemsFound < store.itemsTotal)
-    .sort((a, b) => b.itemsFound - a.itemsFound || byPriority(a, b));
-
-  const cheapest = fullStores.reduce<StoreResult | null>((best, s) => (!best || s.total < best.total ? s : best), null);
-  const closest = fullStores.reduce<StoreResult | null>(
-    (best, s) => (s.distance !== null && (!best || s.distance < distanceOf(best)) ? s : best),
-    null,
-  );
-  const badgesFor = (store: StoreResult) =>
-    [store === cheapest && "Lowest price", store === closest && "Closest"].filter(Boolean) as string[];
+  const { priceCeiling, priceLimit, anyDistance, visibleStores, fullStores, partialStores, badgesFor } =
+    arrangeStores(stores, filters);
 
   const itemTitles = new Map(items.map((item) => [item.id, item.title]));
   const anyBrandOff = items.some((item) => !item.anyBrand);
@@ -168,12 +112,12 @@ export default function ComparePage({ location, items }: Props) {
         </section>
       </form>
 
-      <section className="results" aria-labelledby="results-title" aria-busy={state.status === "loading"}>
+      <section className="results" aria-labelledby="results-title" aria-busy={loading}>
         <div className="results-heading">
           <div>
             <h2 id="results-title">Compare nearby stores</h2>
             <p role="status">
-              {state.status === "loading"
+              {loading
                 ? `Checking prices near ${location.label}…`
                 : `${visibleStores.length} ${visibleStores.length === 1 ? "store matches" : "stores match"} your filters`}
             </p>
@@ -184,18 +128,18 @@ export default function ComparePage({ location, items }: Props) {
         {state.status === "error" && (
           <div className="notice error" role="alert">
             <p>{state.error}</p>
-            <button type="button" onClick={() => setRetry((count) => count + 1)}>Try again ↺</button>
+            <button type="button" onClick={onRetry}>Try again ↺</button>
           </div>
         )}
 
-        {state.status === "loading" && !data && (
+        {loading && !data && (
           <div className="store-list">
             {[0, 1, 2].map((index) => <div key={index} className="skeleton store-skeleton" />)}
           </div>
         )}
 
         {data && (
-          <div className={state.status === "loading" ? "is-stale" : undefined}>
+          <div className={loading ? "is-stale" : undefined}>
             {data.warnings.map((warning) => (
               <p key={warning} className="notice">{warning}</p>
             ))}
@@ -247,6 +191,7 @@ export default function ComparePage({ location, items }: Props) {
           Online-only sellers and delivery apps are left out.
           Distances come from Google's “nearby” listings or Google Maps, and drive times are estimates.
           Products are matched by name, so double-check items marked “similar”.
+          The <a href="#/map">store map</a> shows these same stores.
         </footer>
       </section>
     </div>

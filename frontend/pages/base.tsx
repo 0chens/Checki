@@ -8,6 +8,7 @@ import {
   type SearchResponse,
   searchProducts,
 } from "../lib/api";
+import { type CompareFilters, DEFAULT_FILTERS, useComparison } from "../lib/comparison";
 import { usePersistentState, useHashRoute } from "../lib/utils";
 import ComparePage from "./compare";
 import GroceryListPage from "./groceryList";
@@ -29,8 +30,8 @@ const HEADINGS = {
     subtitle: "Compare your entire grocery list by price or distance.",
   },
   map: {
-    title: "See grocery stores near you.",
-    subtitle: "Check hours, call ahead, and see how long it takes to get there.",
+    title: "See your stores on the map.",
+    subtitle: "The stores from your comparison, with hours, phone numbers and travel times.",
   },
 };
 
@@ -41,6 +42,9 @@ export default function Checki() {
   const [recentSearches, setRecentSearches] = usePersistentState<string[]>("checki.recentSearches", []);
   const [search, setSearch] = useState<SearchState>({ status: "idle", query: "" });
   const searchController = useRef<AbortController | null>(null);
+  // One comparison and one set of filters for both the compare page and the store map.
+  const comparison = useComparison(location, items, route !== "list");
+  const [compareFilters, setCompareFilters] = useState<CompareFilters>(DEFAULT_FILTERS);
 
   const runSearch = useCallback(
     (query: string) => {
@@ -57,13 +61,13 @@ export default function Checki() {
         query: trimmed,
         data: "data" in previous ? previous.data : undefined,
       }));
-      searchProducts(trimmed, location.canonicalName, controller.signal)
+      searchProducts(trimmed, location, controller.signal)
         .then((data) => setSearch({ status: "done", query: trimmed, data }))
         .catch((error: Error) => {
           if (!controller.signal.aborted) setSearch({ status: "error", query: trimmed, error: error.message });
         });
     },
-    [location.canonicalName, setRecentSearches],
+    [location, setRecentSearches],
   );
 
   // Results are location-specific: refresh the current search when the location changes.
@@ -148,9 +152,16 @@ export default function Checki() {
             onClearList={() => setItems([])}
           />
         ) : route === "compare" ? (
-          <ComparePage location={location} items={items} />
+          <ComparePage
+            location={location}
+            items={items}
+            comparison={comparison.state}
+            onRetry={comparison.retry}
+            filters={compareFilters}
+            onFiltersChange={setCompareFilters}
+          />
         ) : (
-          <MapPage location={location} />
+          <MapPage location={location} items={items} comparison={comparison.state} filters={compareFilters} />
         )}
       </div>
     </main>

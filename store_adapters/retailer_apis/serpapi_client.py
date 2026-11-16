@@ -229,7 +229,12 @@ def _store_tokens(name: str) -> set[str]:
     return tokens - _GENERIC_STORE_WORDS
 
 
-def _same_store(wanted_name: str, place_title: str) -> bool:
+def store_search_name(store_name: str) -> str:
+    """A seller name to look up on a map: "shopmarketbasket.com" -> "shopmarketbasket"."""
+    return re.sub(r"\.[a-z]{2,6}$", "", store_name.strip(), flags=re.IGNORECASE)
+
+
+def same_store(wanted_name: str, place_title: str) -> bool:
     """Does a Google Maps place look like the seller we searched for?"""
     wanted = _store_tokens(wanted_name)
     if not wanted or wanted <= _store_tokens(place_title):
@@ -265,7 +270,7 @@ def locate_store(store_name: str, lat: float, lng: float, api_key: str) -> dict 
     Costs one search credit per uncached store/area pair.
     Returns {"title", "address", "type", "lat", "lng"} or None.
     """
-    query = re.sub(r"\.[a-z]{2,6}$", "", store_name.strip(), flags=re.IGNORECASE)
+    query = store_search_name(store_name)
     params = {
         "engine": "google_maps",
         "type": "search",
@@ -286,7 +291,7 @@ def locate_store(store_name: str, lat: float, lng: float, api_key: str) -> dict 
         if "latitude" not in gps or "longitude" not in gps:
             continue
         title = place.get("title") or ""
-        if not _same_store(query, title) or not _is_retail_place(place):
+        if not same_store(query, title) or not _is_retail_place(place):
             continue
         candidates.append({
             "title": title,

@@ -19,9 +19,6 @@ SERPAPI_API_KEY=your-key-here
 # Store map: one Google key with Places API (New) and Routes API enabled
 GOOGLE_PLACES_API_KEY=your-google-key
 GOOGLE_DISTANCE_MATRIX_API_KEY=your-google-key
-# Optional: Kroger price and stock (https://developer.kroger.com/)
-KROGER_CLIENT_ID=
-KROGER_CLIENT_SECRET=
 ```
 
 Then start the API on port 8000:
@@ -39,10 +36,11 @@ Interactive docs: http://127.0.0.1:8000/docs
 | --- | --- | --- | --- |
 | GET | `/api/health` | Is the key configured? | free |
 | GET | `/api/locations?q=` | Location autocomplete | free |
-| GET | `/api/products/search?q=&location=` | Google Shopping results grouped by product | 1 search unless cached |
+| GET | `/api/products/search?q=&location=&lat=&lng=` | Google Shopping results from nearby physical stores, grouped by product (same store rules as `/api/compare`) | 1 search unless cached; up to `SERPAPI_MAX_STORE_LOOKUPS` Google Maps lookups to confirm stores |
 | POST | `/api/compare` | Price the whole list at every nearby physical store | reuses cached searches; up to `SERPAPI_MAX_STORE_LOOKUPS` Google Maps lookups to confirm stores |
-| POST | `/api/stores` | Grocery stores near a point with phone and hours (Google Places), plus travel times from `origin` (Google Routes API) | none; uses Google Maps Platform usage |
-| GET | `/api/kroger/products?q=&location_id=` | Price and stock at one Kroger store (Kroger Public API) | none |
+| POST | `/api/stores/locate` | The compared stores' branches with phone and hours (Google Places Text Search), so the map shows the compare page's stores | none; one Google Places search per store |
+| POST | `/api/travel` | Travel time and distance from `origin` to each store (Google Routes API) | none; uses Google Maps Platform usage |
+| POST | `/api/stores` | Any grocery stores near a point with phone and hours (Google Places), plus travel times. Not used by the app now that the map follows the comparison | none; uses Google Maps Platform usage |
 
 ## How a comparison works
 

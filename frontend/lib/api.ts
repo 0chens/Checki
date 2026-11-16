@@ -126,8 +126,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export function searchProducts(query: string, location: string, signal?: AbortSignal) {
-  const params = new URLSearchParams({ q: query, location });
+/** Products sold at physical stores near `location` (the server drops online-only sellers). */
+export function searchProducts(query: string, location: SavedLocation, signal?: AbortSignal) {
+  const params = new URLSearchParams({ q: query, location: location.canonicalName });
+  if (location.lat != null && location.lng != null) {
+    params.set("lat", String(location.lat));
+    params.set("lng", String(location.lng));
+  }
   return request<SearchResponse>(`/api/products/search?${params}`, { signal });
 }
 
@@ -161,10 +166,9 @@ export type TravelMode = "DRIVE" | "WALK" | "TRANSIT";
 
 export type Coordinates = { lat: number; lng: number };
 
-/** The circle to search for stores in (radius in metres). */
-export type StoreArea = Coordinates & { radius: number };
+export type Travel = { seconds: number; meters: number };
 
-/** A grocery store from Google Places, for the store map. */
+/** A store branch from Google Places, for the store map. */
 export type NearbyStore = {
   id: string;
   name: string;
@@ -175,19 +179,30 @@ export type NearbyStore = {
   openNow: boolean | null;
   hours: string[]; // Monday first, e.g. "Monday: 7:00 AM – 10:00 PM"
   mapsUrl: string | null;
-  travel: { seconds: number; meters: number } | null;
 };
 
-export function findStores(
-  area: StoreArea,
-  mode: TravelMode,
-  origin: Coordinates | null,
-  signal?: AbortSignal,
-) {
-  return request<NearbyStore[]>("/api/stores", {
+/** A compared store and its branch on the map (null when Google Places has none). */
+export type LocatedStore = { storeName: string; place: NearbyStore | null };
+
+/** Find the compare page's stores on the map, near `center`. */
+export function locateStores(stores: StoreResult[], center: Coordinates, signal?: AbortSignal) {
+  return request<LocatedStore[]>("/api/stores/locate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     signal,
-    body: JSON.stringify({ ...area, mode, origin }),
+    body: JSON.stringify({
+      ...center,
+      stores: stores.map(({ name, address }) => ({ name, address })),
+    }),
+  });
+}
+
+/** Travel from `origin` to each destination, in the same order (null when there's no route). */
+export function travelTimes(origin: Coordinates, destinations: Coordinates[], mode: TravelMode, signal?: AbortSignal) {
+  return request<(Travel | null)[]>("/api/travel", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal,
+    body: JSON.stringify({ origin, destinations, mode }),
   });
 }

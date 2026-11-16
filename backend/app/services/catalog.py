@@ -1,5 +1,10 @@
-"""Product search: live Google Shopping listings grouped into products."""
+"""Product search: live Google Shopping listings grouped into products.
 
+Only listings from brick-and-mortar stores are shown (see ``physical_stores``),
+so search and the comparison agree on which stores count.
+"""
+
+from backend.app.services.physical_stores import physical_store_offers
 from store_adapters.matching.product_match import product_key
 from store_adapters.retailer_apis.serpapi_client import normalize_offer, search_shopping
 
@@ -11,10 +16,18 @@ def fetch_offers(query: str, location: str, api_key: str):
     return offers, fetched_at
 
 
-def search_products(query: str, location: str, api_key: str) -> dict:
-    """Group listings that share a title so each product appears once,
-    with the price range and the stores that sell it."""
+def search_products(
+    query: str,
+    location: str,
+    lat: float | None,
+    lng: float | None,
+    api_key: str,
+    max_store_lookups: int = 4,
+) -> dict:
+    """Group physical-store listings that share a title so each product appears
+    once, with the price range and the stores that sell it."""
     offers, fetched_at = fetch_offers(query, location, api_key)
+    offers = physical_store_offers(offers, lat, lng, api_key, max_store_lookups)
 
     products: dict[str, dict] = {}  # insertion order keeps Google's ranking
     for offer in offers:
