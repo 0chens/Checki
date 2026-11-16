@@ -5,8 +5,9 @@ import { createClient } from "@supabase/supabase-js";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-const mapUrl = process.env.NEXT_PUBLIC_CHECKI_MAP_URL;
-const appUrl = process.env.NEXT_PUBLIC_CHECKI_APP_URL;
+// Yuvraj's Checki app (frontend/ on the mvp branch). Set the env vars to point elsewhere.
+const appUrl = process.env.NEXT_PUBLIC_CHECKI_APP_URL || "http://localhost:5173/";
+const mapUrl = process.env.NEXT_PUBLIC_CHECKI_MAP_URL || appUrl + "#/map";
 
 const supabase = supabaseUrl && publishableKey
   ? createClient(supabaseUrl, publishableKey)
@@ -104,13 +105,11 @@ export default function LoginPage() {
             <h1 style={styles.title}>
               Hi, {session.user.user_metadata?.username || session.user.email}!
             </h1>
-            {appUrl && (
-              <a href={appUrl}
-                style={{ ...styles.button, display: "inline-block", textDecoration: "none" }}>
-                Continue to Checki
-              </a>
-            )}
-            {mapUrl && <p><a href={mapUrl} style={styles.link}>Open the grocery map</a></p>}
+            <a href={appUrl}
+              style={{ ...styles.button, display: "inline-block", textDecoration: "none" }}>
+              Continue to Checki
+            </a>
+            <p><a href={mapUrl} style={styles.link}>Open the grocery map</a></p>
             <p>
               <button type="button" disabled={busy} onClick={handleSignOut}
                 style={dim(styles.link)}>
