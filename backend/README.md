@@ -40,8 +40,6 @@ Interactive docs: http://127.0.0.1:8000/docs
 | POST | `/api/compare` | Price the whole list at every nearby physical store | reuses cached searches; up to `SERPAPI_MAX_STORE_LOOKUPS` Google Maps lookups to confirm stores |
 | POST | `/api/stores/locate` | The compared stores' branches with phone and hours (Google Places Text Search), so the map shows the compare page's stores | none; one Google Places search per store |
 | POST | `/api/travel` | Travel time and distance from `origin` to each store (Google Routes API) | none; uses Google Maps Platform usage |
-| POST | `/api/stores` | Any grocery stores near a point with phone and hours (Google Places), plus travel times. Not used by the app now that the map follows the comparison | none; uses Google Maps Platform usage |
-
 ## How a comparison works
 
 1. Each list item remembers the search it came from. The comparison reuses that

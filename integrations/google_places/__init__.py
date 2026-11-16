@@ -3,7 +3,6 @@ import os
 
 import httpx
 
-URL = "https://places.googleapis.com/v1/places:searchNearby"
 TEXT_SEARCH_URL = "https://places.googleapis.com/v1/places:searchText"
 FIELDS = ",".join([
     "places.id",
@@ -47,18 +46,6 @@ def _store(place):
         "hours": hours.get("weekdayDescriptions", []),  # Monday first
         "mapsUrl": place.get("googleMapsUri"),
     }
-
-
-def nearby_grocery_stores(lat, lng, radius=2000):
-    """Up to 20 grocery stores within `radius` metres of (lat, lng), nearest first."""
-    return _post(URL, {
-        "includedTypes": ["grocery_store", "supermarket"],
-        "maxResultCount": 20,
-        "rankPreference": "DISTANCE",
-        "locationRestriction": {
-            "circle": {"center": {"latitude": lat, "longitude": lng}, "radius": radius}
-        },
-    })
 
 
 def search_places(text, lat, lng, radius=50000):

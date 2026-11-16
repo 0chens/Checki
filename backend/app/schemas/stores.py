@@ -10,14 +10,6 @@ class Point(BaseModel):
     lng: float
 
 
-class StoreSearch(BaseModel):
-    lat: float
-    lng: float
-    radius: int = Field(2000, ge=1, le=50000)  # metres
-    mode: Literal["DRIVE", "WALK", "TRANSIT"] = "DRIVE"
-    origin: Point | None = None  # the user's location, for travel times
-
-
 class Travel(BaseModel):
     seconds: int
     meters: int
@@ -33,7 +25,6 @@ class NearbyStore(BaseModel):
     openNow: bool | None = None
     hours: list[str] = []  # Monday first
     mapsUrl: str | None = None
-    travel: Travel | None = None
 
 
 class StoreToLocate(BaseModel):

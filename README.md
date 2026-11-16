@@ -1,23 +1,45 @@
-# StoreChecker starter scaffold
+# Checki
 
-Folder structure only, based on StoreChecker Initial Thoughts.docx and StoreChecker_Project.pdf. This scaffold contains brief README placeholders, a .gitignore, an .env.example with blank values, and empty Python package markers. It is not a runnable application: there are no features, dependencies, routes, schemas, migrations, adapters, algorithms, jobs, or test implementations.
+Checki prices a whole grocery list at the physical stores near you, so you can
+pick the cheapest or closest place to shop.
 
-The web app starts with a static prototype; Next.js is a possible later transition. The backend is planned for FastAPI, with Supabase/Postgres storage and a separate Python worker using Redis and either RQ or Celery. Store adapters feed the price_fetch queue; later voice integration uses the calls queue. The trip optimizer and external integrations have separate folders.
+1. **Grocery list**: search live Google Shopping results (via SerpApi) and add
+   products. Only stores you can walk into are shown; online-only sellers,
+   delivery apps and marketplace sellers are left out.
+2. **Compare stores**: every nearby store that carries your items, ranked by
+   total price or distance, with budget and distance filters.
+3. **Store map**: the same stores on a map, with hours, phone numbers and
+   travel times from Google.
 
-## Folder overview
+## Repo layout
 
-- `frontend/`: Web frontend: HTML/CSS/JavaScript prototype first; consider Next.js when shared state warrants it.
-- `backend/`: Python FastAPI API placeholder. No application entry point or routes are implemented.
-- `worker/`: Background Python worker placeholder. RQ or Celery with Redis remains a future choice.
-- `database/`: Supabase/Postgres persistence placeholder for shared prices, stock, timestamps, accounts, and lists.
-- `store_adapters/`: Placeholder for modular retailer API and permitted website adapters.
-- `trip_optimizer/`: Placeholder for assigning list items to stores while considering prices, travel, stop limits, and unavailable items.
-- `integrations/`: External-service placeholders. Provider choices remain open where the proposal offers alternatives.
-- `tests/`: Test folders only; no test cases or test configuration are implemented.
-- `docs/`: Documentation placeholders based on StoreChecker Initial Thoughts.docx and StoreChecker_Project.pdf.
-- `config/`: Placeholder for future environment, deployment, cache-expiry, queue, and provider configuration. No runnable configuration included.
-- `data/`: Static and mock data placeholders only; no records included.
+- `frontend/`: Vite + React + TypeScript app. See [frontend/README.md](frontend/README.md).
+- `backend/`: FastAPI API the frontend calls at `/api`. See [backend/README.md](backend/README.md).
+- `store_adapters/`: the SerpApi client (Google Shopping, Google Maps, locations)
+  and product-title matching.
+- `integrations/`: Google Places (store branches, hours, phone), Google Routes
+  (travel times) and the drive-time estimate.
+- `data/cache/`: cached SerpApi responses, created on the first search (gitignored).
 
-## Future decisions
+## Run it locally
 
-Queue library, maps and voice providers, cache lifetime, item matching details, and frontend migration timing remain undecided. Calling and device apps are later-phase ideas. Shared results should eventually retain source and age; data freshness and collection limits belong in future design work. No credentials or proposal attachments are bundled.
+Put your keys in a `.env` file in the repo root; [.env.example](.env.example)
+lists them. You need a SerpApi key, plus a Google key for the store map.
+
+Backend, from the repo root (one-time setup first):
+
+```bash
+python -m venv .venv
+.venv/Scripts/python -m pip install -r backend/requirements.txt   # macOS/Linux: .venv/bin/python
+.venv/Scripts/python -m uvicorn backend.app.main:app --reload --port 8000
+```
+
+Frontend, in a second terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Then open http://localhost:5173.
