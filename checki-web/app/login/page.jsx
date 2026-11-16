@@ -6,6 +6,7 @@ import { createClient } from "@supabase/supabase-js";
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const mapUrl = process.env.NEXT_PUBLIC_CHECKI_MAP_URL;
+const appUrl = process.env.NEXT_PUBLIC_CHECKI_APP_URL;
 
 const supabase = supabaseUrl && publishableKey
   ? createClient(supabaseUrl, publishableKey)
@@ -89,6 +90,8 @@ export default function LoginPage() {
     }
   }
 
+  const dim = (style) => (busy ? { ...style, opacity: 0.5, cursor: "not-allowed" } : style);
+
   return (
     <main style={styles.page}>
       <section style={styles.card}>
@@ -98,15 +101,28 @@ export default function LoginPage() {
           <p role="status">Loading Checki…</p>
         ) : session ? (
           <>
-            <h1>Hi, {session.user.user_metadata?.username || session.user.email}!</h1>
-            {mapUrl && <p><a href={mapUrl}>Open the grocery map</a></p>}
-            <button type="button" disabled={busy} onClick={handleSignOut}>
-              Log out
-            </button>
+            <h1 style={styles.title}>
+              Hi, {session.user.user_metadata?.username || session.user.email}!
+            </h1>
+            {appUrl && (
+              <a href={appUrl}
+                style={{ ...styles.button, display: "inline-block", textDecoration: "none" }}>
+                Continue to Checki
+              </a>
+            )}
+            {mapUrl && <p><a href={mapUrl} style={styles.link}>Open the grocery map</a></p>}
+            <p>
+              <button type="button" disabled={busy} onClick={handleSignOut}
+                style={dim(styles.link)}>
+                Log out
+              </button>
+            </p>
           </>
         ) : (
           <>
-            <h1>{signUp ? "Create your Checki account" : "Log in to Checki"}</h1>
+            <h1 style={styles.title}>
+              {signUp ? "Create your Checki account" : "Log in to Checki"}
+            </h1>
 
             <form key={String(signUp)} onSubmit={handleSubmit} style={styles.form}>
               {signUp && (
@@ -131,14 +147,14 @@ export default function LoginPage() {
                   required style={styles.input} />
               </label>
 
-              <button type="submit" disabled={busy} style={styles.button}>
+              <button type="submit" disabled={busy} style={dim(styles.button)}>
                 {busy ? "Please wait…" : signUp ? "Create account" : "Log in"}
               </button>
             </form>
 
             <p>
               {signUp ? "Already have an account?" : "New to Checki?"}{" "}
-              <button type="button" disabled={busy} onClick={() => {
+              <button type="button" disabled={busy} style={dim(styles.link)} onClick={() => {
                 setSignUp(!signUp);
                 setError("");
                 setNotice("");
@@ -149,39 +165,59 @@ export default function LoginPage() {
           </>
         )}
 
-        {error && <p role="alert">{error}</p>}
-        {notice && <p role="status">{notice}</p>}
+        {error && <p role="alert" style={styles.error}>{error}</p>}
+        {notice && <p role="status" style={styles.notice}>{notice}</p>}
       </section>
     </main>
   );
 }
 
+const BEIGE = "#FAF7EF";
+const GREEN = "#468189";
+const DARK_GREEN = "#28575C";
+
+// Same palette and look as frontend/pages/onboarding.jsx.
 const styles = {
   page: {
+    background: BEIGE,
+    color: DARK_GREEN,
     minHeight: "100vh",
-    display: "grid",
-    placeItems: "center",
-    padding: 24,
-    background: "#FAF7EF",
-    color: "#28575C",
+    padding: "50px 20px",
+    fontFamily: "Arial, sans-serif",
+    textAlign: "center",
   },
-  card: { width: "100%", maxWidth: 380 },
-  form: { display: "grid", gap: 14 },
-  field: { display: "grid", gap: 5 },
+  card: { maxWidth: 400, margin: "0 auto", display: "grid", gap: 20 },
+  title: { fontSize: 36, lineHeight: 1.2, fontWeight: "bold" },
+  form: { display: "grid", gap: 14, textAlign: "left" },
+  field: { display: "grid", gap: 6 },
   input: {
-    padding: 10,
-    border: "1px solid #468189",
+    background: "#F3F3E8",
+    color: DARK_GREEN,
+    border: "2px solid #B5D0C5",
     borderRadius: 8,
-    background: "#FFFDF7",
-    color: "#28575C",
-    font: "inherit",
+    padding: 12,
+    fontSize: 16,
   },
   button: {
-    padding: 12,
-    border: 0,
-    borderRadius: 8,
-    background: "#28575C",
-    color: "#FAF7EF",
-    font: "inherit",
+    background: GREEN,
+    color: BEIGE,
+    border: "none",
+    padding: "14px 40px",
+    borderRadius: 10,
+    fontSize: 18,
+    cursor: "pointer",
+    justifySelf: "center",
+    marginTop: 10,
   },
+  link: {
+    background: "none",
+    border: "none",
+    padding: 0,
+    color: GREEN,
+    font: "inherit",
+    textDecoration: "underline",
+    cursor: "pointer",
+  },
+  error: { color: "#B54D46" },
+  notice: { color: GREEN, fontWeight: "bold" },
 };
