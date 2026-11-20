@@ -12,6 +12,7 @@ FIELDS = ",".join([
     "places.nationalPhoneNumber",
     "places.currentOpeningHours",
     "places.googleMapsUri",
+    "places.websiteUri",
 ])
 
 
@@ -45,6 +46,7 @@ def _store(place):
         "openNow": hours.get("openNow"),
         "hours": hours.get("weekdayDescriptions", []),  # Monday first
         "mapsUrl": place.get("googleMapsUri"),
+        "website": place.get("websiteUri"),  # the branch's page on the store's own site, if listed
     }
 
 

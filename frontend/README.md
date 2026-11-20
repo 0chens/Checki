@@ -22,7 +22,9 @@ The pages load live data from the backend, so start it too (see
 - `pages/groceryList.tsx`: search products, tap to add/remove, set quantities
   and "any brand".
 - `pages/compare.tsx`: ranks stores for the whole list by price or distance,
-  with budget/distance filters.
+  with budget/distance filters. Each store card can start a check of the store's
+  own website (`lib/storeChecks.ts`), which shows that branch's price and stock
+  once it finishes.
 - `pages/map.tsx`: the stores the compare page shows (same filters, same
   order) on a MapLibre map (free OpenFreeMap tiles). Each store's branch,
   hours and phone number come from Google Places; travel times come from

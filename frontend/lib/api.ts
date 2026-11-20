@@ -76,6 +76,21 @@ export type StoreLine = {
   link: string | null;
   unitPrice: string | null;
   thumbnail: string | null;
+  /** Where the price came from: Google Shopping, or the store's own website (a store check). */
+  source: "google_shopping" | "store_website";
+  /** Stock at that branch, from a store check only. */
+  stock: "in_stock" | "low_stock" | "unknown" | null;
+};
+
+/** The store's own website was checked for this branch. */
+export type WebsiteCheck = {
+  site: string; // e.g. "target.com"
+  checkedAt: number;
+  branchName: string | null;
+  branchAddress: string | null;
+  notes: string | null;
+  outOfStock: string[]; // item ids out of stock at this branch
+  notFound: string[]; // item ids the site's search didn't confirm (Google Shopping's data is kept)
 };
 
 /** A brick-and-mortar store (grocery, convenience, pharmacy, big-box). */
@@ -90,6 +105,7 @@ export type StoreResult = {
   itemsTotal: number;
   missing: string[];
   lines: StoreLine[];
+  websiteCheck: WebsiteCheck | null;
 };
 
 export type CompareResponse = {
@@ -141,6 +157,10 @@ export function searchLocations(query: string, signal?: AbortSignal) {
   return request<Place[]>(`/api/locations?${params}`, { signal });
 }
 
+function compareItems(items: ListItem[]) {
+  return items.map(({ id, query, title, quantity, price, anyBrand }) => ({ id, query, title, quantity, price, anyBrand }));
+}
+
 export function compareList(location: SavedLocation, items: ListItem[], signal?: AbortSignal) {
   return request<CompareResponse>("/api/compare", {
     method: "POST",
@@ -150,16 +170,39 @@ export function compareList(location: SavedLocation, items: ListItem[], signal?:
       location: location.canonicalName,
       lat: location.lat,
       lng: location.lng,
-      items: items.map(({ id, query, title, quantity, price, anyBrand }) => ({
-        id,
-        query,
-        title,
-        quantity,
-        price,
-        anyBrand,
-      })),
+      items: compareItems(items),
     }),
   });
+}
+
+export type Health = { ok: boolean; serpapiConfigured: boolean; storeChecksConfigured: boolean };
+
+export function getHealth(signal?: AbortSignal) {
+  return request<Health>("/api/health", { signal });
+}
+
+/** A check of one store's own website (Browser Use), running in the background on the server. */
+export type StoreCheckJob = {
+  id: string;
+  storeName: string;
+  status: "running" | "done" | "failed";
+  site: string | null;
+  error: string | null;
+  startedAt: number;
+  finishedAt: number | null;
+};
+
+/** Start checking a compared store's website for the list. Takes a few minutes and costs Browser Use credits. */
+export function startStoreCheck(store: StoreResult, items: ListItem[], center: Coordinates) {
+  return request<StoreCheckJob>("/api/store-checks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ storeName: store.name, address: store.address, ...center, items: compareItems(items) }),
+  });
+}
+
+export function getStoreCheck(id: string, signal?: AbortSignal) {
+  return request<StoreCheckJob>(`/api/store-checks/${encodeURIComponent(id)}`, { signal });
 }
 
 export type TravelMode = "DRIVE" | "WALK" | "TRANSIT";

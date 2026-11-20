@@ -78,6 +78,22 @@ class StoreLine(BaseModel):
     link: str | None = None
     unitPrice: str | None = None
     thumbnail: str | None = None
+    # Where the price came from: a Google Shopping listing, or the store's own website (a store check).
+    source: Literal["google_shopping", "store_website"] = "google_shopping"
+    # Stock at that branch, from a store check only.
+    stock: Literal["in_stock", "low_stock", "unknown"] | None = None
+
+
+class WebsiteCheck(BaseModel):
+    """The store's own website was checked for this branch (see services/store_checks.py)."""
+
+    site: str
+    checkedAt: float
+    branchName: str | None = None
+    branchAddress: str | None = None
+    notes: str | None = None
+    outOfStock: list[str] = []  # item ids out of stock at this branch
+    notFound: list[str] = []  # item ids the site's search didn't confirm; Google Shopping's data is kept
 
 
 class StoreResult(BaseModel):
@@ -93,6 +109,7 @@ class StoreResult(BaseModel):
     itemsTotal: int
     missing: list[str]
     lines: list[StoreLine]
+    websiteCheck: WebsiteCheck | None = None
 
 
 class CompareResponse(BaseModel):
@@ -101,3 +118,23 @@ class CompareResponse(BaseModel):
     fetchedAt: float
     warnings: list[str]
     stores: list[StoreResult]
+
+
+class StoreCheckRequest(BaseModel):
+    """Check one compared store's own website for the list's items."""
+
+    storeName: str = Field(min_length=1, max_length=200)  # as the comparison names it
+    address: str | None = Field(default=None, max_length=300)
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+    items: list[CompareItem] = Field(min_length=1, max_length=40)
+
+
+class StoreCheckJob(BaseModel):
+    id: str
+    storeName: str
+    status: Literal["running", "done", "failed"]
+    site: str | None = None  # e.g. "target.com", once the store's website is known
+    error: str | None = None
+    startedAt: float
+    finishedAt: float | None = None

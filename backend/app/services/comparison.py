@@ -5,6 +5,9 @@ For each list item we reuse the shopping search the user ran when adding it
 hand the per-store inventories to ``compare_stores`` for totals and ranking.
 Only physical stores are compared (see ``physical_stores``): online-only
 sellers, delivery apps and marketplace sellers are left out.
+
+A store whose own website was checked (``store_checks``) uses that branch's
+price and stock from the website instead, picked with the same matching rules.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -16,6 +19,7 @@ from backend.app.services.physical_stores import (
     is_store_candidate,
     needs_confirmation,
 )
+from backend.app.services.store_checks import item_key, load_check
 from integrations.distance_matrix.estimate import estimate_drive_minutes
 from store_adapters.matching.product_match import match_score, query_coverage
 
@@ -27,13 +31,19 @@ ANY_BRAND_COVERAGE = 0.6
 MAX_PRICE_RATIO = 3
 
 
-def _matching_offers(item, offers):
-    """(title score, offer) for every listing that counts as this list item."""
+def _matching_offers(item, offers, searches=None):
+    """(title score, offer) for every listing that counts as this list item.
+
+    "Any brand" items match on their search words; ``searches`` adds other
+    phrasings of them (a store check's). Listings without a price are kept.
+    """
+    searches = searches or [item.query]
     scored = []
     for offer in offers:
         score = match_score(item.title, offer["title"])
         if score >= MATCH_THRESHOLD or (
-            item.anyBrand and query_coverage(item.query, offer["title"]) >= ANY_BRAND_COVERAGE
+            item.anyBrand
+            and max(query_coverage(search, offer["title"]) for search in searches) >= ANY_BRAND_COVERAGE
         ):
             scored.append((score, offer))
     if not scored:
@@ -41,11 +51,12 @@ def _matching_offers(item, offers):
 
     reference = item.price
     if reference is None:
-        prices = sorted(offer["price"] for _, offer in scored)
-        reference = prices[len(prices) // 2]
+        prices = sorted(offer["price"] for _, offer in scored if offer["price"] is not None)
+        reference = prices[len(prices) // 2] if prices else None
     return [
         (score, offer) for score, offer in scored
-        if score == 1.0 or offer["price"] <= reference * MAX_PRICE_RATIO
+        if score == 1.0 or reference is None or offer["price"] is None
+        or offer["price"] <= reference * MAX_PRICE_RATIO
     ]
 
 
@@ -68,6 +79,64 @@ def _new_store(name):
         "distanceSource": None,
         "address": None,
         "inventory": {},
+        "websiteCheck": None,
+    }
+
+
+def _apply_website_check(store, check, items):
+    """Use the store's own website (a saved store check) for the items it checked:
+    the best in-stock match replaces Google Shopping's listing, and an item whose
+    matches are all out of stock at that branch stops counting as available."""
+    out_of_stock, not_found, checked_at = [], [], []
+    for item in items:
+        entry = check["items"].get(item_key(item))
+        if entry is None:
+            continue  # added to the list after the check: keep Google Shopping's data
+        checked_at.append(entry["checkedAt"])
+        offers = [
+            {
+                "title": result["title"],
+                "price": result["price"],
+                "link": result["url"],
+                "unitPrice": result["unit_price"],
+                "stock": result["availability"],
+            }
+            for result in entry["results"]
+        ]
+        matches = _matching_offers(item, offers, entry["phrasings"])
+        best = None
+        for candidate in matches:
+            offer = candidate[1]
+            if offer["price"] is not None and offer["stock"] != "out_of_stock" and _is_better(item, candidate, best):
+                best = candidate
+        if best:
+            score, offer = best
+            google = store["inventory"].get(item.id)
+            store["inventory"][item.id] = {
+                "price_cents": round(offer["price"] * 100),
+                "availability": "in_stock",
+                "title": offer["title"],
+                "link": offer["link"],
+                "unitPrice": offer["unitPrice"],
+                "thumbnail": google["thumbnail"] if google else None,
+                "match": "exact" if score == 1.0 else "similar",
+                "source": "store_website",
+                "stock": offer["stock"],
+            }
+        elif any(offer["stock"] == "out_of_stock" for _, offer in matches):
+            store["inventory"][item.id] = {"availability": "out_of_stock"}
+            out_of_stock.append(item.id)
+        else:
+            not_found.append(item.id)  # the site's search missed it: keep Google Shopping's listing, if any
+
+    store["websiteCheck"] = {
+        "site": check["site"],
+        "checkedAt": min(checked_at, default=check["checkedAt"]),
+        "branchName": check.get("branchName"),
+        "branchAddress": check.get("branchAddress"),
+        "notes": check.get("notes"),
+        "outOfStock": out_of_stock,
+        "notFound": not_found,
     }
 
 
@@ -120,6 +189,8 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
                 "unitPrice": offer["unitPrice"],
                 "thumbnail": offer["thumbnail"],
                 "match": "exact" if score == 1.0 else "similar",
+                "source": "google_shopping",
+                "stock": None,
             }
 
     stocked = [store for store in candidates.values() if store["inventory"]]
@@ -128,11 +199,27 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
     confirm_stores(stocked, lat, lng, api_key, max_store_lookups, warnings)
     physical = [store for store in stocked if store["confirmed"] or not store["needsConfirmation"]]
 
-    carried = {item_id for store in physical for item_id in store["inventory"]}
+    # Stores checked on their own website (store_checks): that branch's price and stock.
+    if lat is not None and lng is not None:
+        for store in physical:
+            check = load_check(store["name"], lat, lng)
+            if check:
+                _apply_website_check(store, check, items)
+
+    def availability_of(availability):
+        return {
+            item_id for store in physical for item_id, line in store["inventory"].items()
+            if line["availability"] == availability
+        }
+
+    carried = availability_of("in_stock")
+    out_of_stock = availability_of("out_of_stock")
     for item in items:
         if item.id in carried:
             continue
-        if item.id in matched_anywhere:
+        if item.id in out_of_stock:
+            warnings.append(f'"{item.title}" is out of stock at the stores whose websites were checked.')
+        elif item.id in matched_anywhere:
             warnings.append(f'Only online sellers have "{item.title}", so no store below carries it.')
         else:
             warnings.append(f'No listings matched "{item.title}" in {location}.')
@@ -185,9 +272,12 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
                         "link": line["link"],
                         "unitPrice": line["unitPrice"],
                         "thumbnail": line["thumbnail"],
+                        "source": line["source"],
+                        "stock": line["stock"],
                     }
                     for line in result["lines"]
                 ],
+                "websiteCheck": stores[result["name"]]["websiteCheck"],
             }
             for result in ranked
         ],

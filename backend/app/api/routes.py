@@ -7,8 +7,11 @@ from backend.app.schemas.grocery import (
     CompareResponse,
     Location,
     SearchResponse,
+    StoreCheckJob,
+    StoreCheckRequest,
 )
 from backend.app.schemas.stores import LocatedStore, LocateStores, Travel, TravelRequest
+from backend.app.services import store_checks
 from backend.app.services.catalog import search_products
 from backend.app.services.comparison import compare_list
 from backend.app.services.store_map import locate_stores
@@ -40,7 +43,11 @@ def _coordinates(location: str, lat: float | None, lng: float | None):
 
 @router.get("/health")
 def health():
-    return {"ok": True, "serpapiConfigured": bool(get_settings().serpapi_api_key)}
+    return {
+        "ok": True,
+        "serpapiConfigured": bool(get_settings().serpapi_api_key),
+        "storeChecksConfigured": store_checks.is_configured(),
+    }
 
 
 @router.get("/locations", response_model=list[Location])
@@ -101,6 +108,30 @@ def compare(request: CompareRequest):
         )
     except SerpApiError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
+
+
+@router.post("/store-checks", response_model=StoreCheckJob, status_code=202)
+def start_store_check(request: StoreCheckRequest):
+    """Check one store's own website for the list (Browser Use, a few minutes, costs credits).
+
+    Runs in the background: poll GET /api/store-checks/{id}, then fetch /api/compare
+    again, which uses the website's price and stock for that store for 6 hours.
+    """
+    if not store_checks.is_configured():
+        raise HTTPException(
+            status_code=503,
+            detail="Store website checks need BROWSER_USE_API_KEY and GOOGLE_PLACES_API_KEY in the .env file.",
+        )
+    job = store_checks.start_check(request.storeName, request.address, request.lat, request.lng, request.items)
+    return vars(job)
+
+
+@router.get("/store-checks/{job_id}", response_model=StoreCheckJob)
+def store_check_status(job_id: str):
+    job = store_checks.get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="That store check is gone; the server may have restarted.")
+    return vars(job)
 
 
 @router.post("/stores/locate", response_model=list[LocatedStore])

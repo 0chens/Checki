@@ -1,4 +1,4 @@
-import type { ListItem, SavedLocation, StoreResult } from "../lib/api";
+import type { ListItem, SavedLocation, StoreLine, StoreResult } from "../lib/api";
 import {
   arrangeStores,
   type CompareFilters,
@@ -7,6 +7,7 @@ import {
   DISTANCE_CEILING,
   type SortOrder,
 } from "../lib/comparison";
+import type { StoreCheckState, StoreChecks } from "../lib/storeChecks";
 import { money, timeAgo } from "../lib/utils";
 
 type Props = {
@@ -17,9 +18,24 @@ type Props = {
   onRetry: () => void;
   filters: CompareFilters;
   onFiltersChange: (filters: CompareFilters) => void;
+  storeChecks: StoreChecks;
 };
 
-export default function ComparePage({ location, items, comparison: state, onRetry, filters, onFiltersChange }: Props) {
+const STOCK_LABELS: Record<NonNullable<StoreLine["stock"]>, string> = {
+  in_stock: "In stock",
+  low_stock: "Low stock",
+  unknown: "On store's site",
+};
+
+export default function ComparePage({
+  location,
+  items,
+  comparison: state,
+  onRetry,
+  filters,
+  onFiltersChange,
+  storeChecks,
+}: Props) {
   const { maxPrice, maxDistance, sortOrder, fullListOnly } = filters;
   const update = (changes: Partial<CompareFilters>) => onFiltersChange({ ...filters, ...changes });
   const setMaxPrice = (value: number | null) => update({ maxPrice: value });
@@ -48,6 +64,17 @@ export default function ComparePage({ location, items, comparison: state, onRetr
 
   const itemTitles = new Map(items.map((item) => [item.id, item.title]));
   const anyBrandOff = items.some((item) => !item.anyBrand);
+  const card = (store: StoreResult, badges: string[]) => (
+    <StoreCard
+      key={store.name}
+      store={store}
+      badges={badges}
+      itemTitles={itemTitles}
+      check={storeChecks.checks[store.name]}
+      canCheck={storeChecks.available}
+      onCheck={() => storeChecks.start(store)}
+    />
+  );
 
   return (
     <div className="compare-layout">
@@ -147,11 +174,7 @@ export default function ComparePage({ location, items, comparison: state, onRetr
             {fullStores.length > 0 && (
               <>
                 <h3 className="group-title">Has your whole list</h3>
-                <div className="store-list">
-                  {fullStores.map((store) => (
-                    <StoreCard key={store.name} store={store} badges={badgesFor(store)} itemTitles={itemTitles} />
-                  ))}
-                </div>
+                <div className="store-list">{fullStores.map((store) => card(store, badgesFor(store)))}</div>
               </>
             )}
 
@@ -167,11 +190,7 @@ export default function ComparePage({ location, items, comparison: state, onRetr
             {partialStores.length > 0 && (
               <>
                 <h3 className="group-title">Missing some items</h3>
-                <div className="store-list">
-                  {partialStores.map((store) => (
-                    <StoreCard key={store.name} store={store} badges={[]} itemTitles={itemTitles} />
-                  ))}
-                </div>
+                <div className="store-list">{partialStores.map((store) => card(store, []))}</div>
               </>
             )}
 
@@ -191,6 +210,7 @@ export default function ComparePage({ location, items, comparison: state, onRetr
           Online-only sellers and delivery apps are left out.
           Distances come from Google's “nearby” listings or Google Maps, and drive times are estimates.
           Products are matched by name, so double-check items marked “similar”.
+          A store checked on its own website shows that branch's price and stock for 6 hours.
           The <a href="#/map">store map</a> shows these same stores.
         </footer>
       </section>
@@ -202,14 +222,24 @@ function StoreCard({
   store,
   badges,
   itemTitles,
+  check,
+  canCheck,
+  onCheck,
 }: {
   store: StoreResult;
   badges: string[];
   itemTitles: Map<string, string>;
+  check: StoreCheckState | undefined;
+  canCheck: boolean;
+  onCheck: () => void;
 }) {
   const complete = store.itemsFound === store.itemsTotal;
   const travel =
     store.driveMinutes !== null ? `${store.driveMinutes} min estimated drive` : "Nearby · distance unknown";
+  const titles = (ids: string[]) => ids.map((id) => itemTitles.get(id) ?? "Unknown item").join(" · ");
+  const outOfStock = new Set(store.websiteCheck?.outOfStock ?? []);
+  const notFound = new Set(store.websiteCheck?.notFound ?? []);
+  const notCarried = store.missing.filter((id) => !outOfStock.has(id));
 
   return (
     <article className="store-card">
@@ -236,11 +266,9 @@ function StoreCard({
           </dd>
         </div>
       </dl>
-      {store.missing.length > 0 && (
-        <p className="missing">
-          Not found here: {store.missing.map((id) => itemTitles.get(id) ?? "Unknown item").join(" · ")}
-        </p>
-      )}
+      <WebsiteCheckRow store={store} check={check} canCheck={canCheck} onCheck={onCheck} />
+      {outOfStock.size > 0 && <p className="missing">Out of stock at this store: {titles([...outOfStock])}</p>}
+      {notCarried.length > 0 && <p className="missing">Not found here: {titles(notCarried)}</p>}
       <details className="store-items">
         <summary>See items</summary>
         <ul>
@@ -253,7 +281,15 @@ function StoreCard({
                   line.title
                 )}
                 {line.match === "similar" && <span className="similar-tag">similar</span>}
+                {line.source === "store_website" && (
+                  <span className={line.stock === "low_stock" ? "stock-tag low" : "stock-tag"}>
+                    {STOCK_LABELS[line.stock ?? "unknown"]}
+                  </span>
+                )}
                 {line.unitPrice && <small> · {line.unitPrice}</small>}
+                {notFound.has(line.itemId) && store.websiteCheck && (
+                  <small> · not confirmed on {store.websiteCheck.site}; price from Google Shopping</small>
+                )}
               </span>
               <span className="line-price">
                 {line.quantity > 1 && `${line.quantity} × ${money(line.price)} = `}
@@ -264,5 +300,48 @@ function StoreCard({
         </ul>
       </details>
     </article>
+  );
+}
+
+/** When the store's own website was last checked, and the button to check it (a few minutes, costs credits). */
+function WebsiteCheckRow({
+  store,
+  check,
+  canCheck,
+  onCheck,
+}: {
+  store: StoreResult;
+  check: StoreCheckState | undefined;
+  canCheck: boolean;
+  onCheck: () => void;
+}) {
+  const checked = store.websiteCheck;
+  const busy = check?.status === "starting" || check?.status === "running";
+  if (!checked && !busy && !canCheck && check?.status !== "failed") return null;
+
+  const site = check?.status === "running" && check.site ? check.site : "the store's website";
+  return (
+    <div className="site-check">
+      {checked && (
+        <p>
+          <span className="stock-tag">✓ Checked on {checked.site}</span> {checked.branchName ?? "This branch"}
+          {checked.branchAddress && `, ${checked.branchAddress}`} · {timeAgo(checked.checkedAt)}
+        </p>
+      )}
+      {busy ? (
+        <p role="status">Checking {site} for your list… this takes a few minutes.</p>
+      ) : (
+        canCheck && (
+          <button type="button" onClick={onCheck}>
+            {checked ? "Check the website again" : "Check price and stock on the store's website"}
+          </button>
+        )
+      )}
+      {check?.status === "failed" && (
+        <p className="missing" role="alert">
+          {check.error}
+        </p>
+      )}
+    </div>
   );
 }

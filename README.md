@@ -7,7 +7,9 @@ pick the cheapest or closest place to shop.
    products. Only stores you can walk into are shown; online-only sellers,
    delivery apps and marketplace sellers are left out.
 2. **Compare stores**: every nearby store that carries your items, ranked by
-   total price or distance, with budget and distance filters.
+   total price or distance, with budget and distance filters. A store can be
+   checked on its own website (a Browser Use agent) for that branch's price and
+   stock.
 3. **Store map**: the same stores on a map, with hours, phone numbers and
    travel times from Google.
 
@@ -15,8 +17,9 @@ pick the cheapest or closest place to shop.
 
 - `frontend/`: Vite + React + TypeScript app. See [frontend/README.md](frontend/README.md).
 - `backend/`: FastAPI API the frontend calls at `/api`. See [backend/README.md](backend/README.md).
-- `store_adapters/`: the SerpApi client (Google Shopping, Google Maps, locations)
-  and product-title matching.
+- `store_adapters/`: the SerpApi client (Google Shopping, Google Maps, locations),
+  product-title matching, and the Browser Use agent that searches a store's own
+  website (`browser_agent/`, see [backend/README.md](backend/README.md)).
 - `integrations/`: Google Places (store branches, hours, phone), Google Routes
   (travel times) and the drive-time estimate.
 - `data/cache/`: cached SerpApi responses, created on the first search (gitignored).

@@ -3,3 +3,6 @@ uvicorn>=0.30
 requests>=2.31
 httpx>=0.27
 python-dotenv>=1.0
+# Store-website search test (store_adapters/browser_agent); Browser Use asks for an exact pin
+browser-use==1.0.6
+anthropic>=2.11

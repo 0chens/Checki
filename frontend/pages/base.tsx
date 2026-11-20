@@ -9,6 +9,7 @@ import {
   searchProducts,
 } from "../lib/api";
 import { type CompareFilters, DEFAULT_FILTERS, useComparison } from "../lib/comparison";
+import { useStoreChecks } from "../lib/storeChecks";
 import { usePersistentState, useHashRoute } from "../lib/utils";
 import ComparePage from "./compare";
 import GroceryListPage from "./groceryList";
@@ -45,6 +46,8 @@ export default function Checki() {
   // One comparison and one set of filters for both the compare page and the store map.
   const comparison = useComparison(location, items, route !== "list");
   const [compareFilters, setCompareFilters] = useState<CompareFilters>(DEFAULT_FILTERS);
+  // Store website checks outlive page switches; a finished one refetches the comparison.
+  const storeChecks = useStoreChecks(location, items, comparison.retry);
 
   const runSearch = useCallback(
     (query: string) => {
@@ -159,6 +162,7 @@ export default function Checki() {
             onRetry={comparison.retry}
             filters={compareFilters}
             onFiltersChange={setCompareFilters}
+            storeChecks={storeChecks}
           />
         ) : (
           <MapPage location={location} items={items} comparison={comparison.state} filters={compareFilters} />

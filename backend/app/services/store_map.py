@@ -13,9 +13,11 @@ from integrations.google_places import search_places
 from store_adapters.retailer_apis.serpapi_client import same_store, store_search_name
 
 
-def _locate(store, lat, lng):
-    name = store_search_name(store.name)
-    query = f"{name}, {store.address}" if store.address else name
+def locate_branch(store_name, address, lat, lng):
+    """The compared store's branch from Google Places: the one at `address` when
+    the comparison found it, otherwise the one nearest (lat, lng). None if no match."""
+    name = store_search_name(store_name)
+    query = f"{name}, {address}" if address else name
     matches = [place for place in search_places(query, lat, lng) if same_store(name, place["name"])]
     if not matches:
         return None
@@ -26,5 +28,5 @@ def locate_stores(stores, lat, lng):
     """[{"storeName", "place"}] in the same order as `stores`; place is None when
     Google Places has no matching branch."""
     with ThreadPoolExecutor(max_workers=min(8, len(stores))) as pool:
-        places = list(pool.map(lambda store: _locate(store, lat, lng), stores))
+        places = list(pool.map(lambda store: locate_branch(store.name, store.address, lat, lng), stores))
     return [{"storeName": store.name, "place": place} for store, place in zip(stores, places)]
