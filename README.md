@@ -8,7 +8,11 @@ pick the cheapest or closest place to shop.
    delivery apps and marketplace sellers are left out.
 2. **Compare stores**: every nearby store that carries your items, ranked by
    total price or distance, with budget and distance filters.
-3. **Store map**: the same stores on a map, with hours, phone numbers and
+3. **Trip plan**: splits the list across up to 3 stores for the lowest total,
+   weighing the extra driving ("Get 4 items at Stop & Shop ($13.66) and 2 items
+   at Whole Foods ($6.28). Total: $19.94 plus 3.1 miles. Saves $5.30 compared
+   with the best single store."), with a checklist to tick off while shopping.
+4. **Store map**: the same stores on a map, with hours, phone numbers and
    travel times from Google.
 
 ## Repo layout

@@ -101,3 +101,72 @@ class CompareResponse(BaseModel):
     fetchedAt: float
     warnings: list[str]
     stores: list[StoreResult]
+
+
+# --------------------------------------------------------------------------
+# Trip plan (services/trip_planner.py)
+# --------------------------------------------------------------------------
+
+class TripItem(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=400)
+    quantity: int = Field(default=1, ge=1, le=99)
+
+
+class TripStoreLine(BaseModel):
+    itemId: str
+    title: str | None = None
+    price: float = Field(ge=0)
+
+
+class TripStore(BaseModel):
+    """A compared store, as /api/compare returned it (only the fields the plan needs)."""
+
+    name: str = Field(min_length=1, max_length=200)
+    address: str | None = None
+    distance: float | None = Field(default=None, ge=0)
+    lines: list[TripStoreLine]
+
+
+class TripPlanRequest(BaseModel):
+    items: list[TripItem] = Field(min_length=1, max_length=40)
+    stores: list[TripStore] = Field(min_length=1, max_length=40)
+    maxStops: int = Field(default=2, ge=1, le=3)
+    # Each mile to a store counts as this many dollars when weighing an extra stop.
+    mileCost: float = Field(default=0.5, ge=0, le=5)
+
+
+class TripLine(BaseModel):
+    itemId: str
+    title: str
+    quantity: int
+    price: float
+    lineTotal: float
+
+
+class TripStop(BaseModel):
+    storeName: str
+    address: str | None = None
+    distance: float | None = None
+    items: list[TripLine]
+    subtotal: float
+
+
+class SingleStore(BaseModel):
+    storeName: str
+    total: float
+    itemsFound: int
+
+
+class TripPlan(BaseModel):
+    stops: list[TripStop]
+    total: float
+    miles: float | None = None  # stores' distances from the user, added up; None if one is unknown
+    itemsFound: int
+    itemsTotal: int
+    missing: list[str]  # item ids no store in the comparison sells
+    savings: float | None = None  # vs. the best single store that gets the same items
+    singleStore: SingleStore | None = None
+    maxStops: int
+    mileCost: float
+    summary: str

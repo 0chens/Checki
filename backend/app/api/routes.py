@@ -7,11 +7,14 @@ from backend.app.schemas.grocery import (
     CompareResponse,
     Location,
     SearchResponse,
+    TripPlan,
+    TripPlanRequest,
 )
 from backend.app.schemas.stores import LocatedStore, LocateStores, Travel, TravelRequest
 from backend.app.services.catalog import search_products
 from backend.app.services.comparison import compare_list
 from backend.app.services.store_map import locate_stores
+from backend.app.services.trip_planner import plan_trip
 from integrations.distance_matrix import travel_times
 from store_adapters.retailer_apis.serpapi_client import SerpApiError, search_locations
 
@@ -101,6 +104,21 @@ def compare(request: CompareRequest):
         )
     except SerpApiError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
+
+
+@router.post("/trip-plan", response_model=TripPlan)
+def trip_plan(request: TripPlanRequest):
+    """Split the list across up to `maxStops` of the compared stores for the lowest total,
+    counting distance. Uses only the stores sent, so it costs no credits."""
+    plan = plan_trip(
+        [store.model_dump() for store in request.stores],
+        [item.model_dump() for item in request.items],
+        max_stops=request.maxStops,
+        mile_cost=request.mileCost,
+    )
+    if plan is None:
+        raise HTTPException(status_code=422, detail="None of these stores sells anything on your list.")
+    return plan
 
 
 @router.post("/stores/locate", response_model=list[LocatedStore])
