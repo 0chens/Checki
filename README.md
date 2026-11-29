@@ -9,9 +9,9 @@ pick the cheapest or closest place to shop.
 2. **Compare stores**: every nearby store that carries your items, ranked by
    total price or distance, with budget and distance filters. A store can be
    checked on its own website (a Browser Use agent) for that branch's price and
-   stock.
+   stock; the best stores are checked automatically and kept up to date.
 3. **Store map**: the same stores on a map, with hours, phone numbers and
-   travel times from Google.
+   travel times from Google. Stores with live website prices show in green.
 
 ## Repo layout
 

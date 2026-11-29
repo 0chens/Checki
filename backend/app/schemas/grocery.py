@@ -96,6 +96,13 @@ class WebsiteCheck(BaseModel):
     notFound: list[str] = []  # item ids the site's search didn't confirm; Google Shopping's data is kept
 
 
+class RunningCheck(BaseModel):
+    """A website check of the store that is still running (poll /api/store-checks/{id})."""
+
+    id: str
+    site: str | None = None
+
+
 class StoreResult(BaseModel):
     """A brick-and-mortar store (grocery, convenience, pharmacy, big-box)."""
 
@@ -110,6 +117,7 @@ class StoreResult(BaseModel):
     missing: list[str]
     lines: list[StoreLine]
     websiteCheck: WebsiteCheck | None = None
+    runningCheck: RunningCheck | None = None  # a website check of this store in progress
 
 
 class CompareResponse(BaseModel):

@@ -11,7 +11,7 @@ from backend.app.schemas.grocery import (
     StoreCheckRequest,
 )
 from backend.app.schemas.stores import LocatedStore, LocateStores, Travel, TravelRequest
-from backend.app.services import store_checks
+from backend.app.services import store_checks, store_refresher
 from backend.app.services.catalog import search_products
 from backend.app.services.comparison import compare_list
 from backend.app.services.store_map import locate_stores
@@ -47,6 +47,7 @@ def health():
         "ok": True,
         "serpapiConfigured": bool(get_settings().serpapi_api_key),
         "storeChecksConfigured": store_checks.is_configured(),
+        "storeRefresh": store_refresher.status(),
     }
 
 
@@ -97,7 +98,7 @@ def compare(request: CompareRequest):
     location = request.location or settings.default_location
     lat, lng = _coordinates(location, request.lat, request.lng)
     try:
-        return compare_list(
+        result = compare_list(
             request.items,
             location,
             lat,
@@ -108,6 +109,9 @@ def compare(request: CompareRequest):
         )
     except SerpApiError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
+    # Check the best stores' own websites in the background, and show checks already running.
+    store_refresher.after_comparison(result["stores"], request.items, lat, lng)
+    return result
 
 
 @router.post("/store-checks", response_model=StoreCheckJob, status_code=202)
@@ -123,6 +127,8 @@ def start_store_check(request: StoreCheckRequest):
             detail="Store website checks need BROWSER_USE_API_KEY and GOOGLE_PLACES_API_KEY in the .env file.",
         )
     job = store_checks.start_check(request.storeName, request.address, request.lat, request.lng, request.items)
+    # Keep this store's prices fresh from now on.
+    store_refresher.record_manual_check(request.storeName, request.address, request.lat, request.lng, request.items)
     return vars(job)
 
 

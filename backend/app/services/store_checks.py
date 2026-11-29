@@ -146,7 +146,7 @@ _pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="store-check")
 def start_check(store_name: str, address: str | None, lat: float, lng: float, items) -> StoreCheckJob:
     """Start checking this store's website for these list items, or return the same
     check if it is already running."""
-    key = _store_key(store_name, lat, lng) + "|" + ",".join(sorted({item_key(item) for item in items}))
+    key = check_key(store_name, lat, lng, items)
     now = time.time()
     with _jobs_lock:
         for job_id, job in list(_jobs.items()):
@@ -162,6 +162,32 @@ def start_check(store_name: str, address: str | None, lat: float, lng: float, it
 
 def get_job(job_id: str) -> StoreCheckJob | None:
     return _jobs.get(job_id)
+
+
+def check_key(store_name: str, lat: float, lng: float, items) -> str:
+    """One check of one store branch for one set of list items."""
+    return _store_key(store_name, lat, lng) + "|" + ",".join(sorted({item_key(item) for item in items}))
+
+
+def running_job(store_name: str, lat: float, lng: float) -> StoreCheckJob | None:
+    """The newest check of this store branch that is still running, whoever started it."""
+    prefix = _store_key(store_name, lat, lng) + "|"
+    with _jobs_lock:
+        running = [job for job in _jobs.values() if job.status == "running" and job.key.startswith(prefix)]
+    return max(running, key=lambda job: job.startedAt, default=None)
+
+
+def is_fresh(store_name: str, lat: float, lng: float, items, max_age_seconds: float) -> bool:
+    """True if the store's website was checked for every one of these items within max_age_seconds."""
+    check = load_check(store_name, lat, lng)
+    if not check:
+        return False
+    now = time.time()
+    for item in items:
+        entry = check["items"].get(item_key(item))
+        if entry is None or now - entry.get("checkedAt", 0) > max_age_seconds:
+            return False
+    return True
 
 
 def _run_check(job: StoreCheckJob, address, lat, lng, items) -> None:

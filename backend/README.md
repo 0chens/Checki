@@ -83,7 +83,8 @@ stock instead of Google Shopping's "Nearby" tag. The compare page shows a
 `BROWSER_USE_API_KEY` and `GOOGLE_PLACES_API_KEY` are set (`ANTHROPIC_API_KEY`
 is optional; without it, items are searched with the list's own words only).
 Each check takes a few minutes and costs Browser Use credits, mostly for cloud
-browser and proxy time, so checks only run when someone clicks.
+browser and proxy time, so automatic checks have a daily limit (see
+"Automatic store updates" below).
 
 `app/services/store_checks.py` runs a check in a background thread:
 
@@ -98,6 +99,40 @@ browser and proxy time, so checks only run when someone clicks.
    `/api/compare` uses them for that store (step 5 of "How a comparison works").
 
 Check status lives in memory, so restarting the server forgets running checks.
+
+### Automatic store updates
+
+`app/services/store_refresher.py` keeps stores' website data up to date without
+anyone clicking:
+
+- **Auto-check:** after each `/api/compare`, the best
+  `STORE_CHECKS_AUTO_STORES` stores (default 2) with no recent check start a
+  check in the background. Each store in the response carries `runningCheck`
+  while a check of it runs, so the compare page and the store map show
+  "Checking…" and refresh when it finishes.
+- **Refresher:** a background thread (started with the API) wakes every
+  `STORE_REFRESH_INTERVAL_MINUTES` (default 15) and re-checks watched stores
+  whose data is older than `STORE_REFRESH_AFTER_HOURS` (default 5, before the
+  6-hour expiry). A store is watched once it has been checked, automatically or
+  by hand, and is forgotten when nobody has compared it for `STORE_WATCH_DAYS`
+  (default 2).
+- **Credit guard:** automatic checks stop at `STORE_CHECKS_DAILY_LIMIT` a day
+  (default 20). Hand-started checks always run but count toward it. A store is
+  not re-checked automatically within `STORE_REFRESH_AFTER_HOURS`, even if its
+  check failed, so a broken store can't use up the day's checks.
+- `STORE_REFRESH=off` turns automatic checks off; the button still works.
+- `/api/health` reports `storeRefresh`: checks used today, the limit and how
+  many stores are watched. State is saved in
+  `data/cache/store_checks/refresher.json`.
+
+Run one refresh pass by hand (or from cron) and wait for it to finish:
+
+```
+.venv/bin/python -m backend.app.services.store_refresher
+```
+
+The store map colours stores with live website data green, and each card says
+which site its prices came from and when.
 
 ### Command-line test
 
