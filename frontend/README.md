@@ -18,11 +18,15 @@ The pages load live data from the backend, so start it too (see
 - `pages/base.tsx`: app shell (header, location picker, step tabs). It also
   holds the grocery list (saved in localStorage), the current search, and the
   store comparison and its filters, which the compare page and the map share.
-  Routes are hash-based: `#/list`, `#/compare` and `#/map`.
+  Routes are hash-based: `#/list`, `#/compare`, `#/trip` and `#/map`.
 - `pages/groceryList.tsx`: search products, tap to add/remove, set quantities
   and "any brand".
 - `pages/compare.tsx`: ranks stores for the whole list by price or distance,
   with budget/distance filters.
+- `pages/tripPlan.tsx`: the trip plan from `/api/trip-plan` for the compared
+  stores within the distance limit: up to 1–3 stops, "Cheapest / Balanced /
+  Closest" (how much each mile counts), and a shopping checklist saved in
+  localStorage.
 - `pages/map.tsx`: the stores the compare page shows (same filters, same
   order) on a MapLibre map (free OpenFreeMap tiles). Each store's branch,
   hours and phone number come from Google Places; travel times come from

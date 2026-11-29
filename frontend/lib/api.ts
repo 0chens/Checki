@@ -162,6 +162,55 @@ export function compareList(location: SavedLocation, items: ListItem[], signal?:
   });
 }
 
+/** One stop of a trip plan: the list items to buy at this store. */
+export type TripStop = {
+  storeName: string;
+  address: string | null;
+  distance: number | null;
+  items: { itemId: string; title: string; quantity: number; price: number; lineTotal: number }[];
+  subtotal: number;
+};
+
+/** The cheapest way to buy the list at up to `maxStops` stores (backend/app/services/trip_planner.py). */
+export type TripPlan = {
+  stops: TripStop[];
+  total: number;
+  miles: number | null;
+  itemsFound: number;
+  itemsTotal: number;
+  missing: string[];
+  savings: number | null;
+  singleStore: { storeName: string; total: number; itemsFound: number } | null;
+  maxStops: number;
+  mileCost: number;
+  summary: string;
+};
+
+export function planTrip(
+  stores: StoreResult[],
+  items: ListItem[],
+  maxStops: number,
+  mileCost: number,
+  signal?: AbortSignal,
+) {
+  return request<TripPlan>("/api/trip-plan", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal,
+    body: JSON.stringify({
+      items: items.map(({ id, title, quantity }) => ({ id, title, quantity })),
+      stores: stores.map(({ name, address, distance, lines }) => ({
+        name,
+        address,
+        distance,
+        lines: lines.map(({ itemId, title, price }) => ({ itemId, title, price })),
+      })),
+      maxStops,
+      mileCost,
+    }),
+  });
+}
+
 export type TravelMode = "DRIVE" | "WALK" | "TRANSIT";
 
 export type Coordinates = { lat: number; lng: number };

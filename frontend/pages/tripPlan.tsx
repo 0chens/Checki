@@ -1,0 +1,226 @@
+// Trip plan: split the list across a few of the compared stores for the lowest total
+// (backend/app/services/trip_planner.py), then check items off while shopping.
+
+import { useEffect, useState } from "react";
+import { type ListItem, planTrip, type TripPlan } from "../lib/api";
+import { arrangeStores, type CompareFilters, type CompareState } from "../lib/comparison";
+import { money, usePersistentState } from "../lib/utils";
+
+type PlanState =
+  | { status: "idle" }
+  | { status: "loading"; plan?: TripPlan }
+  | { status: "done"; plan: TripPlan }
+  | { status: "error"; error: string };
+
+const STOP_OPTIONS = [1, 2, 3];
+
+// How much an extra mile of travel is worth avoiding, in dollars.
+const MILE_OPTIONS = [
+  { value: 0, label: "Cheapest" },
+  { value: 0.5, label: "Balanced" },
+  { value: 1.5, label: "Closest" },
+];
+
+type Props = {
+  items: ListItem[];
+  // The compare page's comparison and filters: the plan uses the stores it shows within the distance limit.
+  comparison: CompareState;
+  filters: CompareFilters;
+};
+
+export default function TripPage({ items, comparison, filters }: Props) {
+  const [maxStops, setMaxStops] = usePersistentState("checki.tripStops", 2);
+  const [mileCost, setMileCost] = usePersistentState("checki.tripMileCost", 0.5);
+  const [checked, setChecked] = usePersistentState<string[]>("checki.tripChecked", []);
+  const [state, setState] = useState<PlanState>({ status: "idle" });
+
+  const data = "data" in comparison ? comparison.data : undefined;
+  // Budget and "whole list only" are about one store, so a split trip ignores them; distance still applies.
+  const { visibleStores } = arrangeStores(data?.stores ?? [], { ...filters, maxPrice: null, fullListOnly: false });
+  const stores = visibleStores.filter((store) => store.lines.length > 0);
+
+  const requestKey = JSON.stringify([
+    maxStops,
+    mileCost,
+    items.map((item) => [item.id, item.quantity]),
+    stores.map((store) => [store.name, store.distance, store.lines.map((line) => [line.itemId, line.price])]),
+  ]);
+
+  useEffect(() => {
+    if (items.length === 0 || stores.length === 0) {
+      setState({ status: "idle" });
+      return;
+    }
+    const controller = new AbortController();
+    setState((previous) => ({ status: "loading", plan: "plan" in previous ? previous.plan : undefined }));
+    planTrip(stores, items, maxStops, mileCost, controller.signal)
+      .then((plan) => setState({ status: "done", plan }))
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) setState({ status: "error", error: error.message });
+      });
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestKey]);
+
+  if (items.length === 0) {
+    return (
+      <div className="empty">
+        <p>Your grocery list is empty. Add a few products first, then plan where to buy them.</p>
+        <a className="primary" href="#/list">← Build your list</a>
+      </div>
+    );
+  }
+
+  const plan = "plan" in state ? state.plan : undefined;
+  const titles = new Map(items.map((item) => [item.id, item.title]));
+  const planned = plan?.stops.flatMap((stop) => stop.items.map((line) => line.itemId)) ?? [];
+  const checkedSet = new Set(checked);
+  const doneCount = planned.filter((id) => checkedSet.has(id)).length;
+
+  function toggle(itemId: string) {
+    setChecked((previous) =>
+      previous.includes(itemId) ? previous.filter((id) => id !== itemId) : [...previous, itemId],
+    );
+  }
+
+  return (
+    <div className="compare-layout">
+      <form onSubmit={(event) => event.preventDefault()}>
+        <fieldset className="priority">
+          <legend>How many stores will you visit?</legend>
+          <div className="segments">
+            {STOP_OPTIONS.map((count) => (
+              <label key={count}>
+                <input
+                  type="radio"
+                  name="stops"
+                  checked={maxStops === count}
+                  onChange={() => setMaxStops(count)}
+                />
+                <span>{count === 1 ? "1 store" : `Up to ${count}`}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset className="priority">
+          <legend>Lowest price or less driving?</legend>
+          <div className="segments">
+            {MILE_OPTIONS.map((option) => (
+              <label key={option.value}>
+                <input
+                  type="radio"
+                  name="mileCost"
+                  checked={mileCost === option.value}
+                  onChange={() => setMileCost(option.value)}
+                />
+                <span>{option.label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <p className="fine-print">
+          {mileCost === 0
+            ? "Distance is ignored: the plan goes wherever prices are lowest."
+            : `Each mile to a store counts as ${money(mileCost)}, so an extra stop has to save more than the drive costs.`}{" "}
+          Stores farther than your distance limit on Compare stores are left out.
+        </p>
+      </form>
+
+      <section aria-label="Your trip plan" className={state.status === "loading" ? "is-stale" : undefined}>
+        {comparison.status === "error" && (
+          <div className="notice error">
+            <p>{comparison.error}</p>
+            <a href="#/compare">Try again on Compare stores</a>
+          </div>
+        )}
+        {state.status === "error" && (
+          <div className="notice error">
+            <p>{state.error}</p>
+          </div>
+        )}
+        {!data && comparison.status !== "error" && <p className="map-status">Checking prices at nearby stores…</p>}
+        {data && stores.length === 0 && (
+          <p className="map-status">
+            No compared store within your distance limit sells anything on your list.{" "}
+            <a href="#/compare">Go to Compare stores</a>
+          </p>
+        )}
+
+        {plan && (
+          <>
+            <div className="notice trip-summary">
+              <p>{plan.summary}</p>
+            </div>
+
+            <div className="trip-progress">
+              <p>
+                {doneCount === planned.length && planned.length > 0
+                  ? "All done. Happy cooking!"
+                  : `Checked off ${doneCount} of ${planned.length} items`}
+              </p>
+              {doneCount > 0 && (
+                <button type="button" onClick={() => setChecked([])}>
+                  Uncheck all
+                </button>
+              )}
+            </div>
+
+            <ol className="trip-stops">
+              {plan.stops.map((stop, index) => (
+                <li key={stop.storeName} className="store-card">
+                  <h3>
+                    <span>
+                      Stop {index + 1}: {stop.storeName}
+                    </span>
+                    <span className="best">{money(stop.subtotal)}</span>
+                  </h3>
+                  {(stop.address || stop.distance !== null) && (
+                    <p className="address">
+                      {[stop.address, stop.distance !== null && `${stop.distance.toFixed(1)} mi away`]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  )}
+                  <ul className="checklist">
+                    {stop.items.map((line) => (
+                      <li key={line.itemId} className={checkedSet.has(line.itemId) ? "is-done" : undefined}>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={checkedSet.has(line.itemId)}
+                            onChange={() => toggle(line.itemId)}
+                          />
+                          <span className="checklist-title">
+                            {titles.get(line.itemId) ?? line.title}
+                            {line.quantity > 1 && ` × ${line.quantity}`}
+                          </span>
+                          <span className="checklist-price">{money(line.lineTotal)}</span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ol>
+
+            {plan.missing.length > 0 && (
+              <p className="missing">
+                Not sold at any compared store: {plan.missing.map((id) => titles.get(id) ?? id).join(", ")}
+              </p>
+            )}
+            {plan.singleStore && plan.stops.length > 1 && (
+              <p className="fine-print">
+                Best single store: {plan.singleStore.storeName}, {money(plan.singleStore.total)} for{" "}
+                {plan.singleStore.itemsFound} of {plan.itemsTotal} items.
+              </p>
+            )}
+            <p className="fine-print">
+              Each item goes to the cheapest store in the plan that sells it. Miles are each store's distance from
+              you, added up.
+            </p>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
