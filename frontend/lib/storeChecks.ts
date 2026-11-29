@@ -1,7 +1,9 @@
 // Checks of a store's own website (Browser Use) for the current list, started from the
 // compare page one store at a time: each takes a few minutes and costs Browser Use
 // credits. When a check finishes, the comparison is fetched again, and for 6 hours it
-// uses that store's website prices and stock.
+// uses that store's website prices and stock. The server also checks the best stores
+// of each comparison by itself and keeps them fresh (store_refresher.py); those running
+// checks arrive with the comparison and are followed here the same way.
 
 import { useEffect, useRef, useState } from "react";
 import { getHealth, getStoreCheck, type ListItem, type SavedLocation, startStoreCheck, type StoreResult } from "./api";
@@ -13,7 +15,12 @@ export type StoreCheckState =
 
 const POLL_MS = 5000;
 
-export function useStoreChecks(location: SavedLocation, items: ListItem[], onFinished: () => void) {
+export function useStoreChecks(
+  location: SavedLocation,
+  items: ListItem[],
+  onFinished: () => void,
+  comparedStores?: StoreResult[],
+) {
   const [configured, setConfigured] = useState(false);
   const [checks, setChecks] = useState<Record<string, StoreCheckState>>({});
   const finished = useRef(onFinished);
@@ -32,6 +39,25 @@ export function useStoreChecks(location: SavedLocation, items: ListItem[], onFin
   useEffect(() => {
     setChecks({});
   }, [location.canonicalName]);
+
+  // Follow checks the server started on its own (or that outlived a page reload).
+  const serverRunning = (comparedStores ?? [])
+    .flatMap((store) => (store.runningCheck ? [`${store.name}\n${store.runningCheck.id}`] : []))
+    .join("\n\n");
+  useEffect(() => {
+    if (!comparedStores) return;
+    setChecks((previous) => {
+      let next = previous;
+      for (const store of comparedStores) {
+        const job = store.runningCheck;
+        const current = previous[store.name];
+        if (!job || current?.status === "starting" || (current?.status === "running" && current.jobId === job.id)) continue;
+        next = { ...next, [store.name]: { status: "running", jobId: job.id, site: job.site } };
+      }
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverRunning]);
 
   const running = Object.entries(checks).flatMap(([storeName, check]) =>
     check.status === "running" ? [[storeName, check.jobId] as const] : [],

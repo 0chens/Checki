@@ -106,6 +106,8 @@ export type StoreResult = {
   missing: string[];
   lines: StoreLine[];
   websiteCheck: WebsiteCheck | null;
+  /** A check of this store's website still running on the server, started automatically or by anyone. */
+  runningCheck?: { id: string; site: string | null } | null;
 };
 
 export type CompareResponse = {

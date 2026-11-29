@@ -14,7 +14,8 @@ import {
   travelTimes,
 } from "../lib/api";
 import { arrangeStores, type CompareFilters, type CompareState } from "../lib/comparison";
-import { money } from "../lib/utils";
+import type { StoreChecks } from "../lib/storeChecks";
+import { money, timeAgo } from "../lib/utils";
 
 type PlacesState =
   | { status: "idle" }
@@ -29,6 +30,8 @@ type Located = { store: StoreResult; place: NearbyStore };
 // Free vector map tiles built from OpenStreetMap (no key needed).
 const MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 
+const LIVE_COLOR = "#2f7d4f";
+
 const MODES: { value: TravelMode; label: string; words: string }[] = [
   { value: "DRIVE", label: "Drive", words: "drive" },
   { value: "WALK", label: "Walk", words: "walk" },
@@ -41,6 +44,8 @@ type Props = {
   // The same comparison and filters as the compare page, so both show the same stores.
   comparison: CompareState;
   filters: CompareFilters;
+  // Website checks of the stores (live price and stock from each store's own site).
+  storeChecks: StoreChecks;
 };
 
 export default function MapPage(props: Props) {
@@ -55,7 +60,7 @@ export default function MapPage(props: Props) {
   return <StoreMap {...props} />;
 }
 
-function StoreMap({ location, comparison, filters }: Props) {
+function StoreMap({ location, comparison, filters, storeChecks }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [mapReady, setMapReady] = useState(false);
@@ -94,7 +99,13 @@ function StoreMap({ location, comparison, filters }: Props) {
         id: "stores",
         type: "circle",
         source: "stores",
-        paint: { "circle-radius": 7, "circle-color": "#468189", "circle-stroke-width": 2, "circle-stroke-color": "#fbf6e8" },
+        paint: {
+          "circle-radius": 7,
+          // Green: prices and stock read from the store's own website. Teal: Google Shopping only.
+          "circle-color": ["case", ["get", "live"], LIVE_COLOR, "#468189"],
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#fbf6e8",
+        },
       });
       map.addLayer({
         id: "stores-active",
@@ -199,7 +210,7 @@ function StoreMap({ location, comparison, filters }: Props) {
   const times = travel?.key === travelKey ? travel.times : undefined;
 
   // Put the stores on the map and frame them.
-  const markersKey = JSON.stringify(located.map(({ store, place }) => [store.name, place.id]));
+  const markersKey = JSON.stringify(located.map(({ store, place }) => [store.name, place.id, Boolean(store.websiteCheck)]));
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -274,6 +285,12 @@ function StoreMap({ location, comparison, filters }: Props) {
           </div>
         )}
         {status && <p className="map-status">{status}</p>}
+        {located.length > 0 && (
+          <p className="map-legend">
+            <span className="legend-dot live" /> Live prices from the store's website
+            <span className="legend-dot" /> Google Shopping prices
+          </p>
+        )}
 
         {data && stores.length === 0 && (
           <p className="map-status">
@@ -318,6 +335,7 @@ function StoreMap({ location, comparison, filters }: Props) {
                     ? `Whole list · ${money(store.total)}`
                     : `${store.itemsFound} of ${store.itemsTotal} items · ${money(store.total)}`}
                 </p>
+                <LiveStatus store={store} check={storeChecks.checks[store.name]} />
                 {place ? (
                   <>
                     {place.address && <p className="address">{place.address}</p>}
@@ -358,6 +376,22 @@ function StoreMap({ location, comparison, filters }: Props) {
   );
 }
 
+/** Where this store's prices come from: its own website (checked by the AI agent) or Google Shopping. */
+function LiveStatus({ store, check }: { store: StoreResult; check: StoreChecks["checks"][string] | undefined }) {
+  if (check?.status === "starting" || check?.status === "running") {
+    const site = check.status === "running" && check.site ? check.site : "the store's website";
+    return <p className="live-status checking">Checking {site} for live prices and stock…</p>;
+  }
+  if (!store.websiteCheck) return null;
+  const outOfStock = store.websiteCheck.outOfStock.length;
+  return (
+    <p className="live-status">
+      ✓ Live from {store.websiteCheck.site} · {timeAgo(store.websiteCheck.checkedAt)}
+      {outOfStock > 0 && ` · ${outOfStock} out of stock`}
+    </p>
+  );
+}
+
 function centerOf(location: SavedLocation): Coordinates {
   return { lat: location.lat ?? DEFAULT_LOCATION.lat!, lng: location.lng ?? DEFAULT_LOCATION.lng! };
 }
@@ -367,7 +401,7 @@ function toGeoJson(located: Located[]): GeoJSONSourceData {
     type: "FeatureCollection",
     features: located.map(({ store, place }) => ({
       type: "Feature",
-      properties: { name: store.name },
+      properties: { name: store.name, live: Boolean(store.websiteCheck) },
       geometry: { type: "Point", coordinates: [place.lng, place.lat] },
     })),
   };

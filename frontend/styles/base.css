@@ -225,3 +225,11 @@ footer { margin-top: 18px; font-size: 11px; line-height: 1.6; }
   .map-frame { order: 0; position: sticky; top: 16px; height: 600px; }
   .map-sidebar { max-height: 600px; overflow-y: auto; padding-right: 4px; }
 }
+
+/* Store map: where each store's prices come from */
+.live-status { margin: 4px 0 0; font-size: 12px; font-weight: 600; color: #2f7d4f; }
+.live-status.checking { color: var(--teal); font-weight: 500; }
+.map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 12px; font-size: 12px; opacity: 0.8; }
+.legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--teal); }
+.legend-dot:not(:first-child) { margin-left: 8px; }
+.legend-dot.live { background: #2f7d4f; }

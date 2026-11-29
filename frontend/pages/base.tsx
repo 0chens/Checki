@@ -47,7 +47,9 @@ export default function Checki() {
   const comparison = useComparison(location, items, route !== "list");
   const [compareFilters, setCompareFilters] = useState<CompareFilters>(DEFAULT_FILTERS);
   // Store website checks outlive page switches; a finished one refetches the comparison.
-  const storeChecks = useStoreChecks(location, items, comparison.retry);
+  // The server also starts checks of the best stores by itself; those come in with the comparison.
+  const comparedStores = "data" in comparison.state ? comparison.state.data?.stores : undefined;
+  const storeChecks = useStoreChecks(location, items, comparison.retry, comparedStores);
 
   const runSearch = useCallback(
     (query: string) => {
@@ -165,7 +167,13 @@ export default function Checki() {
             storeChecks={storeChecks}
           />
         ) : (
-          <MapPage location={location} items={items} comparison={comparison.state} filters={compareFilters} />
+          <MapPage
+            location={location}
+            items={items}
+            comparison={comparison.state}
+            filters={compareFilters}
+            storeChecks={storeChecks}
+          />
         )}
       </div>
     </main>
