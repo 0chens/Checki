@@ -162,9 +162,12 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
                 store["distance"] = offer["distance"]
                 store["distanceSource"] = "google_shopping"
 
+    # The grocery stores near the user, whatever Google Shopping knows about them.
+    chains = nearby_chains(lat, lng, warnings)
+
     candidates = {
         name: store for name, store in stores.items()
-        if is_store_candidate(name, store["nearby"])
+        if is_store_candidate(name, store["nearby"], chains)
     }
 
     matched_anywhere = set()
@@ -191,9 +194,6 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
                 "source": "google_shopping",
                 "stock": None,
             }
-
-    # The grocery stores near the user, whatever Google Shopping knows about them.
-    chains = nearby_chains(lat, lng, warnings)
 
     stocked = [store for store in candidates.values() if store["inventory"]]
     for store in stocked:

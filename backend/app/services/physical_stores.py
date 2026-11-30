@@ -1,7 +1,9 @@
 """Decide which Google Shopping sellers are real stores you can walk into.
 
-1. The seller must have local inventory: Google tags its listings "Nearby, 2 mi"
-   or "Also nearby", which only physical stores can report.
+1. The seller must have local inventory (Google tags its listings "Nearby, 2 mi"
+   or "Also nearby", which only physical stores can report), or be a chain in
+   the nearby-store roster (store_roster.py): Whole Foods or Target list their
+   prices without a local inventory tag, yet have a branch near the user.
 2. Delivery apps and marketplace sellers are dropped, even when tagged nearby.
 3. A "Nearby, 2 mi" tag is trusted. "Also nearby" with no distance is often a
    chain with no branch in the area, and website-named sellers are unclear, so
@@ -56,9 +58,12 @@ def looks_like_website(name: str) -> bool:
     return bool(_WEBSITE_NAME.search(name.strip()))
 
 
-def is_store_candidate(name: str, has_local_inventory: bool) -> bool:
-    """Could this seller be a brick-and-mortar store? (Rules 1 and 2.)"""
-    return has_local_inventory and not is_online_service(name)
+def is_store_candidate(name: str, has_local_inventory: bool, chains=()) -> bool:
+    """Could this seller be a brick-and-mortar store? (Rules 1 and 2.) ``chains`` is
+    the nearby-store roster; a seller in it counts without a local inventory tag."""
+    if is_online_service(name):
+        return False
+    return has_local_inventory or chain_of(name, chains) is not None
 
 
 def needs_confirmation(name: str, shopping_distance: float | None) -> bool:
@@ -169,7 +174,7 @@ def physical_store_offers(offers, lat, lng, api_key, max_lookups, chains=()):
             store["distance"] = offer["distance"]
             store["distanceSource"] = "google_shopping"
 
-    candidates = [store for store in stores.values() if is_store_candidate(store["name"], store["nearby"])]
+    candidates = [store for store in stores.values() if is_store_candidate(store["name"], store["nearby"], chains)]
     for store in candidates:
         store["needsConfirmation"] = needs_confirmation(store["name"], store["distance"])
     confirm_stores(candidates, lat, lng, api_key, max_lookups, warnings=[], chains=chains)

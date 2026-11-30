@@ -101,9 +101,10 @@ its card, not Google Shopping's "Nearby, 2 mi".
    Listings over 3x the picked price (cases, multipacks) are ignored.
 3. Only brick-and-mortar stores are compared: grocery, convenience, pharmacy
    and big-box stores (`app/services/physical_stores.py`). A seller counts when
-   Google tags its listings with local inventory ("Nearby, 2 mi") and it isn't a
-   delivery app (Instacart, DoorDash, Gopuff...) or marketplace seller
-   ("Walmart - Some Seller"). Sellers tagged only "Also nearby" (no distance) or
+   Google tags its listings with local inventory ("Nearby, 2 mi"), or it's a
+   chain in the nearby roster (Whole Foods and Target often list prices with no
+   local inventory tag), and it isn't a delivery app (Instacart, DoorDash,
+   Gopuff...) or marketplace seller ("Walmart - Some Seller"). Sellers tagged only "Also nearby" (no distance) or
    named like a website must also have a branch near the user: in the nearby
    roster (free), else a Google Places lookup by name within 15 miles. Without a
    Google Places key, a SerpApi Google Maps lookup is used instead (1 credit
