@@ -174,9 +174,19 @@ A store check searches one store's own website with a
 stock instead of Google Shopping's "Nearby" tag. The compare page shows a check
 button on each store card, and on each nearby store without prices, when
 `BROWSER_USE_API_KEY` and `GOOGLE_PLACES_API_KEY` are set (`ANTHROPIC_API_KEY`
-is optional). Each check takes a few minutes and costs Browser Use credits,
-mostly for cloud browser and proxy time, so checks only run when someone clicks,
-and only for what isn't saved yet.
+is optional). Each check takes a few minutes and costs Browser Use credits, so
+checks only run when someone clicks, and only for what isn't saved yet.
+
+What a check costs (measured on target.com, Browser Use's prices): the agent's
+model is tiny with `bu-fast` ($0.001 for 5 steps; `bu-4.0` was $0.11 for 18),
+the cloud browser is $0.02-0.06 an hour, and the residential proxy is $5 per GB
+of pages loaded, which was most of a $1 check. A direct connection is $0.20 per
+GB. So checks default to `bu-fast` and no proxy, and use the proxy only for a
+site that blocks the browser without it (`STORE_CHECKS_PROXY=auto`: one retry
+with the proxy, then that site always gets it). A check that stops early (step
+limit, out of credits) keeps the items it had already found. A local browser
+(`STORE_CHECKS_BROWSER=local`) is free but was blocked by Target, Stop & Shop
+and Whole Foods. All four settings are in `.env.example`.
 
 `app/services/store_checks.py`:
 
@@ -218,6 +228,7 @@ store websites without the app. Add `BROWSER_USE_API_KEY` (and optionally
    raw results under `data/cache/browser_use/`.
 
 `--dry-run` prints the phrasings and the agent's instructions without opening a
-browser; `--variants 0` searches with the user's words only; `--local` uses a
-local Chromium window instead of a cloud browser. The model cost shown excludes
-cloud browser and proxy time, which Browser Use bills separately.
+browser; `--variants 0` searches with the user's words only; `--local` and
+`--cloud` override `STORE_CHECKS_BROWSER`. The model cost shown excludes cloud
+browser and proxy time, which Browser Use bills separately (see the dashboard's
+Usage page).

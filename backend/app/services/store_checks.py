@@ -238,6 +238,8 @@ def _check(job: StoreCheckJob, branch: dict, items) -> None:
     ))
     storage.log_call("browser_use", "store_check", cached=False)
     results = run.results
+    if run.partial:
+        logger.warning("Check of %s stopped early (%s); keeping the %d item(s) it saved", job.site, run.status, len(results.items))
     if results is None:
         detail = f": {run.error}" if run.error else ""
         raise StoreCheckError(f"The check of {job.site} didn't finish ({run.status}){detail}.")
