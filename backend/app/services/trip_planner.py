@@ -104,7 +104,7 @@ def _summary(plan, single):
         text += f" Gets {extra} more {'item' if extra == 1 else 'items'} than any single store."
     if plan["missing"]:
         count = len(plan["missing"])
-        text += f" {count} {'item isn' if count == 1 else 'items aren'}'t sold at any compared store."
+        text += f" {count} {'item isn' if count == 1 else 'items aren'}'t sold at any of these stores."
     return text
 
 

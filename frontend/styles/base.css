@@ -255,3 +255,4 @@ footer { margin-top: 18px; font-size: 11px; line-height: 1.6; }
 .checklist .is-done .checklist-title { text-decoration: line-through; opacity: 0.55; }
 .trip-stops h3 { justify-content: space-between; }
 .trip-stops .address { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.trip-stops .tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }

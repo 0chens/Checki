@@ -48,6 +48,11 @@ export function filtersFrom(preferences: Preferences | null): CompareFilters {
   };
 }
 
+/** The trip plan's starting cost per mile: "Closest" for people who care most about distance, else "Balanced". */
+export function mileCostFrom(preferences: Preferences | null) {
+  return preferences?.priority === "distance" ? 1.5 : 0.5;
+}
+
 export function isPreferredStore(preferences: Preferences | null, storeName: string) {
   const name = storeName.toLowerCase();
   return !!preferences && preferences.preferredStores.some((store) => name.includes(store.toLowerCase()));

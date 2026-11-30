@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { type ListItem, planTrip, type TripPlan } from "../lib/api";
 import { arrangeStores, type CompareFilters, type CompareState } from "../lib/comparison";
+import { isPreferredStore, mileCostFrom, usePreferences } from "../lib/preferences";
 import { money, usePersistentState } from "../lib/utils";
 
 type PlanState =
@@ -30,14 +31,21 @@ type Props = {
 
 export default function TripPage({ items, comparison, filters }: Props) {
   const [maxStops, setMaxStops] = usePersistentState("checki.tripStops", 2);
-  const [mileCost, setMileCost] = usePersistentState("checki.tripMileCost", 0.5);
+  // Signed-in users start from their saved priority; "Only my stores" uses their favorite stores.
+  const preferences = usePreferences();
+  const [mileCost, setMileCost] = usePersistentState("checki.tripMileCost", mileCostFrom(preferences));
+  const [onlyMine, setOnlyMine] = usePersistentState("checki.tripOnlyMine", false);
   const [checked, setChecked] = usePersistentState<string[]>("checki.tripChecked", []);
   const [state, setState] = useState<PlanState>({ status: "idle" });
 
   const data = "data" in comparison ? comparison.data : undefined;
   // Budget and "whole list only" are about one store, so a split trip ignores them; distance still applies.
   const { visibleStores } = arrangeStores(data?.stores ?? [], { ...filters, maxPrice: null, fullListOnly: false });
-  const stores = visibleStores.filter((store) => store.lines.length > 0);
+  const hasFavorites = (preferences?.preferredStores.length ?? 0) > 0;
+  const mineOnly = onlyMine && hasFavorites;
+  const stores = visibleStores.filter(
+    (store) => store.lines.length > 0 && (!mineOnly || isPreferredStore(preferences, store.name)),
+  );
 
   const requestKey = JSON.stringify([
     maxStops,
@@ -124,6 +132,12 @@ export default function TripPage({ items, comparison, filters }: Props) {
             : `Each mile to a store counts as ${money(mileCost)}, so an extra stop has to save more than the drive costs.`}{" "}
           Stores farther than your distance limit on Compare stores are left out.
         </p>
+        {hasFavorites && (
+          <label className="checkbox-row" style={{ marginTop: 16 }}>
+            <input type="checkbox" checked={onlyMine} onChange={(event) => setOnlyMine(event.target.checked)} />
+            Only my stores ({preferences!.preferredStores.join(", ")})
+          </label>
+        )}
       </form>
 
       <section aria-label="Your trip plan" className={state.status === "loading" ? "is-stale" : undefined}>
@@ -141,7 +155,9 @@ export default function TripPage({ items, comparison, filters }: Props) {
         {!data && comparison.status !== "error" && <p className="map-status">Checking prices at nearby stores…</p>}
         {data && stores.length === 0 && (
           <p className="map-status">
-            No compared store within your distance limit sells anything on your list.{" "}
+            {mineOnly
+              ? "None of your stores within your distance limit sells anything on your list. Untick “Only my stores” to use every store."
+              : "No compared store within your distance limit sells anything on your list."}{" "}
             <a href="#/compare">Go to Compare stores</a>
           </p>
         )}
@@ -172,7 +188,10 @@ export default function TripPage({ items, comparison, filters }: Props) {
                     <span>
                       Stop {index + 1}: {stop.storeName}
                     </span>
-                    <span className="best">{money(stop.subtotal)}</span>
+                    <span className="tags">
+                      {isPreferredStore(preferences, stop.storeName) && <span className="best">Your store</span>}
+                      <span className="best">{money(stop.subtotal)}</span>
+                    </span>
                   </h3>
                   {(stop.address || stop.distance !== null) && (
                     <p className="address">
@@ -205,7 +224,7 @@ export default function TripPage({ items, comparison, filters }: Props) {
 
             {plan.missing.length > 0 && (
               <p className="missing">
-                Not sold at any compared store: {plan.missing.map((id) => titles.get(id) ?? id).join(", ")}
+                {mineOnly ? "Not sold at your stores" : "Not sold at any compared store"}: {plan.missing.map((id) => titles.get(id) ?? id).join(", ")}
               </p>
             )}
             {plan.singleStore && plan.stops.length > 1 && (

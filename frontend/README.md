@@ -9,12 +9,35 @@ press Ctrl+C to stop the server.
 The pages load live data from the backend, so start it too (see
 `backend/README.md`). Vite proxies `/api` requests to `http://127.0.0.1:8000`.
 
+## Login and preferences
+
+Log in and sign up use Supabase. Put the project's two keys in
+`frontend/.env.local` (gitignored):
+
+```
+VITE_SUPABASE_URL=https://<project>.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+```
+
+Without them the app opens with no login. After signing in, a user's
+preferences (favorite stores, how far, price or distance first, budget) are
+loaded from the Supabase `profiles` table, or asked for the first time.
+
 `npm run build` checks TypeScript and generates the production site in `dist/`.
 `npm run preview` serves that production build locally.
 
 ## Structure
 
-- `main.tsx` renders `pages/base.tsx` and imports `styles/base.css`.
+- `main.tsx` renders `pages/base.tsx` inside `pages/login.tsx` and imports
+  `styles/base.css`.
+- `pages/login.tsx`: the Supabase log in / sign up screen. Once signed in it
+  loads the user's preferences and shows the app, with "Preferences" and
+  "Log out" buttons. `pages/preferences.tsx` is the preferences form.
+- `lib/preferences.tsx`: loads and saves preferences and shares them with the
+  pages. Compare stores starts from them (distance, sort order, budget); the
+  compare page, trip plan and map mark favorite stores "Your store"; the trip
+  plan starts on "Closest" for people who chose distance first, and can use
+  only their stores.
 - `pages/base.tsx`: app shell (header, location picker, step tabs). It also
   holds the grocery list (saved in localStorage), the current search, and the
   store comparison and its filters, which the compare page and the map share.

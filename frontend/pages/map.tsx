@@ -14,6 +14,7 @@ import {
   travelTimes,
 } from "../lib/api";
 import { arrangeStores, type CompareFilters, type CompareState } from "../lib/comparison";
+import { isPreferredStore, usePreferences } from "../lib/preferences";
 import { money } from "../lib/utils";
 
 type PlacesState =
@@ -65,6 +66,7 @@ function StoreMap({ location, comparison, filters }: Props) {
   const [travel, setTravel] = useState<{ key: string; times: Map<string, Travel | null> } | null>(null);
   const [travelError, setTravelError] = useState<string | null>(null);
   const [activeName, setActiveName] = useState<string | null>(null);
+  const preferences = usePreferences();
 
   // Exactly the stores the compare page shows, in the order it shows them.
   const data = "data" in comparison ? comparison.data : undefined;
@@ -307,6 +309,7 @@ function StoreMap({ location, comparison, filters }: Props) {
                     <span>{store.name}</span>
                   )}
                   <span className="tags">
+                    {isPreferredStore(preferences, store.name) && <span className="best">Your store</span>}
                     {badgesFor(store).map((badge) => (
                       <span key={badge} className="best">{badge}</span>
                     ))}
