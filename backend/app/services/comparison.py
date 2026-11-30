@@ -299,6 +299,8 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
                 "address": by_name[result["name"]]["address"],
                 "website": branch_field(result["name"], "website"),
                 "placeId": branch_field(result["name"], "placeId"),
+                "lat": branch_field(result["name"], "lat"),
+                "lng": branch_field(result["name"], "lng"),
                 "itemsFound": result["itemsFound"],
                 "itemsTotal": result["itemsTotal"],
                 "missing": result["missing"],

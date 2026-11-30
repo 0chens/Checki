@@ -178,7 +178,7 @@ export default function Checki() {
             storeChecks={storeChecks}
           />
         ) : route === "trip" ? (
-          <TripPage items={items} comparison={comparison.state} filters={compareFilters} />
+          <TripPage location={location} items={items} comparison={comparison.state} filters={compareFilters} />
         ) : (
           <MapPage location={location} items={items} comparison={comparison.state} filters={compareFilters} />
         )}

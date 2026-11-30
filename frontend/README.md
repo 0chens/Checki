@@ -52,7 +52,10 @@ loaded from the Supabase `profiles` table, or asked for the first time.
 - `pages/tripPlan.tsx`: the trip plan from `/api/trip-plan` for the compared
   stores within the distance limit: up to 1–3 stops, "Cheapest / Balanced /
   Closest" (how much each mile counts), and a shopping checklist saved in
-  localStorage.
+  localStorage. Its map (`components/tripMap.tsx`, `lib/tripRoute.ts`) shows
+  the round trip from your location (or the picked location) through the
+  stops in Google's best order, by car or on foot, with each leg's time and an
+  "Open in Google Maps" link for directions.
 - `pages/map.tsx`: the stores the compare page shows (same filters, same
   order) on a MapLibre map (free OpenFreeMap tiles). Each store's branch,
   hours and phone number come from Google Places; travel times come from

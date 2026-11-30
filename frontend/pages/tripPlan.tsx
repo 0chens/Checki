@@ -1,10 +1,13 @@
 // Trip plan: split the list across a few of the compared stores for the lowest total
-// (backend/app/services/trip_planner.py), then check items off while shopping.
+// (backend/app/services/trip_planner.py), map the round trip through them
+// (lib/tripRoute.ts), then check items off while shopping.
 
 import { useEffect, useState } from "react";
-import { type ListItem, planTrip, type TripPlan } from "../lib/api";
+import TripMap from "../components/tripMap";
+import { DEFAULT_LOCATION, type ListItem, planTrip, type SavedLocation, type Travel, type TripPlan } from "../lib/api";
 import { arrangeStores, type CompareFilters, type CompareState } from "../lib/comparison";
 import { isPreferredStore, mileCostFrom, usePreferences } from "../lib/preferences";
+import { googleMapsLink, type RouteMode, useTripRoute } from "../lib/tripRoute";
 import { money, usePersistentState } from "../lib/utils";
 
 type PlanState =
@@ -15,6 +18,11 @@ type PlanState =
 
 const STOP_OPTIONS = [1, 2, 3];
 
+const ROUTE_MODES: { value: RouteMode; label: string; words: string }[] = [
+  { value: "DRIVE", label: "Drive", words: "drive" },
+  { value: "WALK", label: "Walk", words: "walk" },
+];
+
 // How much an extra mile of travel is worth avoiding, in dollars.
 const MILE_OPTIONS = [
   { value: 0, label: "Cheapest" },
@@ -23,19 +31,28 @@ const MILE_OPTIONS = [
 ];
 
 type Props = {
+  location: SavedLocation;
   items: ListItem[];
   // The compare page's comparison and filters: the plan uses the stores it shows within the distance limit.
   comparison: CompareState;
   filters: CompareFilters;
 };
 
-export default function TripPage({ items, comparison, filters }: Props) {
+const miles = (meters: number) => `${(meters / 1609.34).toFixed(1)} mi`;
+const minutes = (seconds: number) => {
+  const total = Math.max(1, Math.round(seconds / 60));
+  return total < 60 ? `${total} min` : `${Math.floor(total / 60)} hr ${total % 60} min`;
+};
+const legText = (leg: Travel, words: string) => `${minutes(leg.seconds)} ${words} · ${miles(leg.meters)}`;
+
+export default function TripPage({ location, items, comparison, filters }: Props) {
   const [maxStops, setMaxStops] = usePersistentState("checki.tripStops", 2);
   // Signed-in users start from their saved priority; "Only my stores" uses their favorite stores.
   const preferences = usePreferences();
   const [mileCost, setMileCost] = usePersistentState("checki.tripMileCost", mileCostFrom(preferences));
   const [onlyMine, setOnlyMine] = usePersistentState("checki.tripOnlyMine", false);
   const [checked, setChecked] = usePersistentState<string[]>("checki.tripChecked", []);
+  const [mode, setMode] = usePersistentState<RouteMode>("checki.tripMode", "DRIVE");
   const [state, setState] = useState<PlanState>({ status: "idle" });
 
   const data = "data" in comparison ? comparison.data : undefined;
@@ -70,6 +87,10 @@ export default function TripPage({ items, comparison, filters }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestKey]);
 
+  const plan = "plan" in state ? state.plan : undefined;
+  const center = { lat: location.lat ?? DEFAULT_LOCATION.lat!, lng: location.lng ?? DEFAULT_LOCATION.lng! };
+  const trip = useTripRoute(plan?.stops ?? [], center, mode);
+
   if (items.length === 0) {
     return (
       <div className="empty">
@@ -79,7 +100,7 @@ export default function TripPage({ items, comparison, filters }: Props) {
     );
   }
 
-  const plan = "plan" in state ? state.plan : undefined;
+  const modeWords = ROUTE_MODES.find((option) => option.value === mode)!.words;
   const titles = new Map(items.map((item) => [item.id, item.title]));
   const planned = plan?.stops.flatMap((stop) => stop.items.map((line) => line.itemId)) ?? [];
   const checkedSet = new Set(checked);
@@ -132,6 +153,22 @@ export default function TripPage({ items, comparison, filters }: Props) {
             : `Each mile to a store counts as ${money(mileCost)}, so an extra stop has to save more than the drive costs.`}{" "}
           Stores farther than your distance limit on Compare stores are left out.
         </p>
+        <fieldset className="priority" style={{ marginTop: 16 }}>
+          <legend>How are you getting there?</legend>
+          <div className="segments">
+            {ROUTE_MODES.map((option) => (
+              <label key={option.value}>
+                <input
+                  type="radio"
+                  name="routeMode"
+                  checked={mode === option.value}
+                  onChange={() => setMode(option.value)}
+                />
+                <span>{option.label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
         {hasFavorites && (
           <label className="checkbox-row" style={{ marginTop: 16 }}>
             <input type="checkbox" checked={onlyMine} onChange={(event) => setOnlyMine(event.target.checked)} />
@@ -181,8 +218,41 @@ export default function TripPage({ items, comparison, filters }: Props) {
               )}
             </div>
 
+            <div className="trip-route">
+              <TripMap
+                origin={trip.start?.point ?? null}
+                stops={trip.ordered.map(({ stop, position }) => ({ name: stop.storeName, ...position }))}
+                path={trip.route?.path ?? null}
+              />
+              <p className="map-status">
+                {trip.error
+                  ? `Couldn't get the route: ${trip.error}`
+                  : trip.route && trip.start
+                    ? `Round trip from ${trip.start.source === "here" ? "your location" : location.label}: ${miles(trip.route.meters)} · ${minutes(trip.route.seconds)} ${modeWords}.`
+                    : trip.loading
+                      ? trip.start === null
+                        ? "Finding your location…"
+                        : "Planning the route…"
+                      : ""}{" "}
+                {trip.route && trip.start && (
+                  <a
+                    href={googleMapsLink(trip.start.point, trip.ordered.map(({ position }) => position), mode)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open in Google Maps ↗
+                  </a>
+                )}
+              </p>
+              {trip.start?.source === "search" && (
+                <p className="fine-print">
+                  Starting from {location.label}. Allow location access to start from where you are.
+                </p>
+              )}
+            </div>
+
             <ol className="trip-stops">
-              {plan.stops.map((stop, index) => (
+              {[...trip.ordered.map(({ stop }) => stop), ...plan.stops.filter((stop) => !trip.ordered.some((placed) => placed.stop === stop))].map((stop, index) => (
                 <li key={stop.storeName} className="store-card">
                   <h3>
                     <span>
@@ -200,6 +270,12 @@ export default function TripPage({ items, comparison, filters }: Props) {
                         .join(" · ")}
                     </p>
                   )}
+                  {trip.route?.legs[index] && (
+                    <p className="trip-leg">
+                      {legText(trip.route.legs[index], modeWords)} from {index === 0 ? "your start" : `stop ${index}`}
+                    </p>
+                  )}
+                  {trip.unplaced.includes(stop) && <p className="trip-leg">Not on the map: Google Maps couldn't find this branch.</p>}
                   <ul className="checklist">
                     {stop.items.map((line) => (
                       <li key={line.itemId} className={checkedSet.has(line.itemId) ? "is-done" : undefined}>
@@ -222,6 +298,12 @@ export default function TripPage({ items, comparison, filters }: Props) {
               ))}
             </ol>
 
+            {trip.route && trip.route.legs.length > trip.ordered.length && (
+              <p className="trip-leg trip-home">
+                Back to your start: {legText(trip.route.legs[trip.route.legs.length - 1], modeWords)}
+              </p>
+            )}
+
             {plan.missing.length > 0 && (
               <p className="missing">
                 {mineOnly ? "Not sold at your stores" : "Not sold at any compared store"}: {plan.missing.map((id) => titles.get(id) ?? id).join(", ")}
@@ -234,8 +316,8 @@ export default function TripPage({ items, comparison, filters }: Props) {
               </p>
             )}
             <p className="fine-print">
-              Each item goes to the cheapest store in the plan that sells it. Miles are each store's distance from
-              you, added up.
+              Each item goes to the cheapest store in the plan that sells it. The plan weighs each store's distance
+              from you; the route and its times come from Google Maps.
             </p>
           </>
         )}

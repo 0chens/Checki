@@ -108,6 +108,8 @@ export type StoreResult = {
   address: string | null;
   website: string | null; // the branch's website, from Google Places
   placeId: string | null;
+  lat: number | null; // the branch's position, when Checki found it
+  lng: number | null;
   itemsFound: number;
   itemsTotal: number;
   missing: string[];
@@ -253,6 +255,8 @@ export type TripStop = {
   storeName: string;
   address: string | null;
   distance: number | null;
+  lat: number | null;
+  lng: number | null;
   items: { itemId: string; title: string; quantity: number; price: number; lineTotal: number }[];
   subtotal: number;
 };
@@ -285,10 +289,12 @@ export function planTrip(
     signal,
     body: JSON.stringify({
       items: items.map(({ id, title, quantity }) => ({ id, title, quantity })),
-      stores: stores.map(({ name, address, distance, lines }) => ({
+      stores: stores.map(({ name, address, distance, lat, lng, lines }) => ({
         name,
         address,
         distance,
+        lat,
+        lng,
         lines: lines.map(({ itemId, title, price }) => ({ itemId, title, price })),
       })),
       maxStops,
@@ -320,7 +326,11 @@ export type NearbyStore = {
 export type LocatedStore = { storeName: string; place: NearbyStore | null };
 
 /** Find the compare page's stores on the map, near `center`. */
-export function locateStores(stores: StoreResult[], center: Coordinates, signal?: AbortSignal) {
+export function locateStores(
+  stores: { name: string; address: string | null }[],
+  center: Coordinates,
+  signal?: AbortSignal,
+) {
   return request<LocatedStore[]>("/api/stores/locate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -329,6 +339,24 @@ export function locateStores(stores: StoreResult[], center: Coordinates, signal?
       ...center,
       stores: stores.map(({ name, address }) => ({ name, address })),
     }),
+  });
+}
+
+/** A round trip from `origin` through every stop and back, in the order Google picked. */
+export type TripRoute = {
+  order: number[]; // indexes into the stops sent, in visiting order
+  seconds: number;
+  meters: number;
+  legs: Travel[]; // home -> first stop, ..., last stop -> home
+  path: [number, number][]; // [lng, lat]
+};
+
+export function tripRoute(origin: Coordinates, stops: Coordinates[], mode: "DRIVE" | "WALK", signal?: AbortSignal) {
+  return request<TripRoute>("/api/trip-route", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal,
+    body: JSON.stringify({ origin, stops, mode }),
   });
 }
 

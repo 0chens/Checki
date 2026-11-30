@@ -62,6 +62,8 @@ def _plan_for(stores, items, mile_cost, unknown_miles):
                 "storeName": store["name"],
                 "address": store.get("address"),
                 "distance": store["distance"],
+                "lat": store.get("lat"),
+                "lng": store.get("lng"),
                 "items": stops[store["name"]],
                 "subtotal": round(sum(line["lineTotal"] for line in stops[store["name"]]), 2),
             }
@@ -117,6 +119,8 @@ def plan_trip(stores, items, max_stops=2, mile_cost=DEFAULT_MILE_COST):
             "name": store["name"],
             "address": store.get("address"),
             "distance": store.get("distance"),
+            "lat": store.get("lat"),
+            "lng": store.get("lng"),
             "lines": {line["itemId"]: line for line in store["lines"]},
         }
         for store in stores

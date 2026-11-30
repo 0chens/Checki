@@ -121,6 +121,8 @@ class StoreResult(BaseModel):
     address: str | None = None
     website: str | None = None  # the branch's website, from Google Places
     placeId: str | None = None  # the branch's Google Places ID, when Checki found it
+    lat: float | None = None  # the branch's position, when Checki found it
+    lng: float | None = None
     itemsFound: int
     itemsTotal: int
     missing: list[str]
@@ -193,6 +195,8 @@ class TripStore(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     address: str | None = None
     distance: float | None = Field(default=None, ge=0)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
     lines: list[TripStoreLine]
 
 
@@ -216,6 +220,8 @@ class TripStop(BaseModel):
     storeName: str
     address: str | None = None
     distance: float | None = None
+    lat: float | None = None
+    lng: float | None = None
     items: list[TripLine]
     subtotal: float
 

@@ -45,6 +45,20 @@ class LocatedStore(BaseModel):
     place: NearbyStore | None = None  # None when Google Places has no matching branch
 
 
+class TripRouteRequest(BaseModel):
+    origin: Point
+    stops: list[Point] = Field(min_length=1, max_length=10)
+    mode: Literal["DRIVE", "WALK"] = "DRIVE"  # transit can't route through several stops
+
+
+class TripRoute(BaseModel):
+    order: list[int]  # indexes into `stops`, in visiting order
+    seconds: int
+    meters: int
+    legs: list[Travel]  # home -> first stop, ..., last stop -> home
+    path: list[list[float]]  # [lng, lat] points along the route
+
+
 class TravelRequest(BaseModel):
     origin: Point
     destinations: list[Point] = Field(min_length=1, max_length=25)
