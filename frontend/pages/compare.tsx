@@ -3,10 +3,10 @@ import {
   arrangeStores,
   type CompareFilters,
   type CompareState,
-  DEFAULT_FILTERS,
   DISTANCE_CEILING,
   type SortOrder,
 } from "../lib/comparison";
+import { filtersFrom, isPreferredStore, usePreferences } from "../lib/preferences";
 import { money, timeAgo } from "../lib/utils";
 
 type Props = {
@@ -27,8 +27,11 @@ export default function ComparePage({ location, items, comparison: state, onRetr
   const setSortOrder = (value: SortOrder) => update({ sortOrder: value });
   const setFullListOnly = (value: boolean) => update({ fullListOnly: value });
 
+  const preferences = usePreferences();
+  const yourStore = (store: StoreResult) => (isPreferredStore(preferences, store.name) ? ["Your store"] : []);
+
   function resetFilters() {
-    onFiltersChange(DEFAULT_FILTERS);
+    onFiltersChange(filtersFrom(preferences));
   }
 
   if (items.length === 0) {
@@ -149,7 +152,7 @@ export default function ComparePage({ location, items, comparison: state, onRetr
                 <h3 className="group-title">Has your whole list</h3>
                 <div className="store-list">
                   {fullStores.map((store) => (
-                    <StoreCard key={store.name} store={store} badges={badgesFor(store)} itemTitles={itemTitles} />
+                    <StoreCard key={store.name} store={store} badges={[...yourStore(store), ...badgesFor(store)]} itemTitles={itemTitles} />
                   ))}
                 </div>
               </>
@@ -169,7 +172,7 @@ export default function ComparePage({ location, items, comparison: state, onRetr
                 <h3 className="group-title">Missing some items</h3>
                 <div className="store-list">
                   {partialStores.map((store) => (
-                    <StoreCard key={store.name} store={store} badges={[]} itemTitles={itemTitles} />
+                    <StoreCard key={store.name} store={store} badges={yourStore(store)} itemTitles={itemTitles} />
                   ))}
                 </div>
               </>

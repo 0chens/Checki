@@ -1,11 +1,14 @@
-import { createClient, type Session } from "@supabase/supabase-js";
+import type { Session } from "@supabase/supabase-js";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
-
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-
-// Without the two keys in frontend/.env.local the app opens without a login.
-const supabase = supabaseUrl && publishableKey ? createClient(supabaseUrl, publishableKey) : null;
+import {
+  DEFAULT_PREFERENCES,
+  loadPreferences,
+  type Preferences,
+  PreferencesProvider,
+  savePreferences,
+} from "../lib/preferences";
+import { supabase } from "../lib/supabase";
+import PreferencesPage from "./preferences";
 
 const field = { display: "grid", gap: 6, fontSize: 14 } as const;
 const input = {
@@ -25,19 +28,40 @@ const primary = {
   textDecoration: "none",
 } as const;
 
-/** Shows the log in / sign up form until the user is signed in, then the app. */
+/**
+ * Shows the log in / sign up form until the user is signed in. Then it loads their
+ * saved preferences (asking for them the first time) and shows the app.
+ * Without the Supabase keys in frontend/.env.local the app opens with no login.
+ */
 export default function LoginGate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [signUp, setSignUp] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // undefined = still loading, null = nothing saved yet
+  const [preferences, setPreferences] = useState<Preferences | null | undefined>(undefined);
+  const [editing, setEditing] = useState(false);
+  const [skipped, setSkipped] = useState(false);
 
   useEffect(() => {
     if (!supabase) return;
     const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
     return () => data.subscription.unsubscribe();
   }, []);
+
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (!userId) return;
+    setPreferences(undefined);
+    setSkipped(false);
+    loadPreferences(userId)
+      .then(setPreferences)
+      .catch((err: Error) => {
+        setError(err.message);
+        setPreferences(null);
+      });
+  }, [userId]);
 
   if (!supabase) return <>{children}</>;
 
@@ -76,20 +100,53 @@ export default function LoginGate({ children }: { children: ReactNode }) {
     }
   }
 
+  async function handleSavePreferences(next: Preferences) {
+    setBusy(true);
+    setError("");
+    try {
+      await savePreferences(userId!, next);
+      setPreferences(next);
+      setEditing(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save your preferences.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (session === undefined) return <p style={{ textAlign: "center" }}>Loading Checki…</p>;
 
   if (session) {
+    if (preferences === undefined) return <p style={{ textAlign: "center" }}>Loading your preferences…</p>;
+
+    if (editing || (preferences === null && !skipped)) {
+      return (
+        <PreferencesPage
+          initial={preferences ?? DEFAULT_PREFERENCES}
+          busy={busy}
+          error={error}
+          onSave={handleSavePreferences}
+          onSkip={() => {
+            setError("");
+            setSkipped(true);
+            setEditing(false);
+          }}
+        />
+      );
+    }
+
     return (
-      <>
+      <PreferencesProvider value={preferences}>
         {children}
-        <button
-          type="button"
-          onClick={() => supabase!.auth.signOut()}
-          style={{ position: "fixed", right: 14, bottom: 10, fontSize: 12 }}
-        >
-          Log out ({session.user.user_metadata?.username || session.user.email})
-        </button>
-      </>
+        <div style={{ position: "fixed", right: 14, bottom: 10, fontSize: 12, display: "flex", gap: 14 }}>
+          <button type="button" onClick={() => setEditing(true)} style={{ fontSize: 12 }}>
+            Preferences
+          </button>
+          <button type="button" onClick={() => supabase!.auth.signOut()} style={{ fontSize: 12 }}>
+            Log out ({session.user.user_metadata?.username || session.user.email})
+          </button>
+        </div>
+      </PreferencesProvider>
     );
   }
 
