@@ -39,13 +39,13 @@ loaded from the Supabase `profiles` table, or asked for the first time.
   copy, the trip checklist included.
 - `lib/preferences.tsx`: loads and saves preferences and shares them with the
   pages. Compare stores starts from them (distance, sort order, budget); the
-  compare page, trip plan and map mark favorite stores "Your store"; the trip
+  compare page and trip plan mark favorite stores "Your store"; the trip
   plan starts on "Closest" for people who chose distance first, and can use
   only their stores.
 - `pages/base.tsx`: app shell (header, location picker, step tabs). It also
   holds the grocery list (saved in localStorage), the current search, and the
-  store comparison and its filters, which the compare page and the map share.
-  Routes are hash-based: `#/list`, `#/compare`, `#/trip` and `#/map`.
+  store comparison and its filters, which the compare page and the trip plan share.
+  Routes are hash-based: `#/list`, `#/compare` and `#/trip`.
 - `pages/groceryList.tsx`: search products, tap to add/remove, set quantities
   and "any brand".
 - `pages/compare.tsx`: ranks stores for the whole list by price or distance,
@@ -60,10 +60,6 @@ loaded from the Supabase `profiles` table, or asked for the first time.
   the round trip from your location (or the picked location) through the
   stops in Google's best order, by car or on foot, with each leg's time and an
   "Open in Google Maps" link for directions.
-- `pages/map.tsx`: the stores the compare page shows (same filters, same
-  order) on a MapLibre map (free OpenFreeMap tiles). Each store's branch,
-  hours and phone number come from Google Places; travel times come from
-  Google Routes, using the browser's location.
 - `lib/comparison.ts`: fetches the comparison and applies the compare filters,
   for both pages.
 - `components/locationPicker.tsx`: where to shop near: the browser's current

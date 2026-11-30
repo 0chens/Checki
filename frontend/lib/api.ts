@@ -303,8 +303,6 @@ export function planTrip(
   });
 }
 
-export type TravelMode = "DRIVE" | "WALK" | "TRANSIT";
-
 export type Coordinates = { lat: number; lng: number };
 
 export type Travel = { seconds: number; meters: number };
@@ -357,15 +355,5 @@ export function tripRoute(origin: Coordinates, stops: Coordinates[], mode: "DRIV
     headers: { "Content-Type": "application/json" },
     signal,
     body: JSON.stringify({ origin, stops, mode }),
-  });
-}
-
-/** Travel from `origin` to each destination, in the same order (null when there's no route). */
-export function travelTimes(origin: Coordinates, destinations: Coordinates[], mode: TravelMode, signal?: AbortSignal) {
-  return request<(Travel | null)[]>("/api/travel", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal,
-    body: JSON.stringify({ origin, destinations, mode }),
   });
 }

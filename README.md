@@ -15,13 +15,11 @@ pick the cheapest or closest place to shop.
    weighing the extra driving ("Get 4 items at Stop & Shop ($13.66) and 2 items
    at Whole Foods ($6.28). Total: $19.94 plus 3.1 miles. Saves $5.30 compared
    with the best single store."), with a checklist to tick off while shopping.
-4. **Store map**: the same stores on a map, with hours, phone numbers and
-   travel times from Google.
 
 ## Status: viable, not perfect
 
 The whole flow works end to end (list, compare, trip plan with a route map,
-store map, login and preferences), but these are known gaps:
+login and preferences), but these are known gaps:
 
 - Store website checks (Browser Use) need `BROWSER_USE_API_KEY` and haven't
   been run against real store sites yet.
@@ -53,8 +51,8 @@ store map, login and preferences), but these are known gaps:
 ## Run it locally
 
 Put your keys in a `.env` file in the repo root; [.env.example](.env.example)
-lists them. You need a SerpApi key, plus a Google key for the nearby stores and
-the store map.
+lists them. You need a SerpApi key, plus a Google key (Places and Routes APIs)
+for the nearby stores and the trip plan's route.
 
 Backend, from the repo root (one-time setup first):
 

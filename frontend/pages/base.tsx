@@ -15,7 +15,6 @@ import { useStoreChecks } from "../lib/storeChecks";
 import { usePersistentState, useHashRoute } from "../lib/utils";
 import ComparePage from "./compare";
 import GroceryListPage from "./groceryList";
-import MapPage from "./map";
 import TripPage from "./tripPlan";
 
 export type SearchState =
@@ -37,10 +36,6 @@ const HEADINGS = {
     title: "Plan your shopping trip.",
     subtitle: "Split your list across a few stores to pay less, then check items off as you shop.",
   },
-  map: {
-    title: "See your stores on the map.",
-    subtitle: "The stores from your comparison, with hours, phone numbers and travel times.",
-  },
 };
 
 export default function Checki() {
@@ -51,7 +46,7 @@ export default function Checki() {
   const [recentSearches, setRecentSearches] = useCloudState<string[]>("checki.recentSearches", [], recentSearchesCloud);
   const [search, setSearch] = useState<SearchState>({ status: "idle", query: "" });
   const searchController = useRef<AbortController | null>(null);
-  // One comparison and one set of filters for both the compare page and the store map.
+  // One comparison and one set of filters for both the compare page and the trip plan.
   const comparison = useComparison(location, items, route !== "list");
   // The filters start from the user's saved preferences (the defaults when they have none).
   const preferences = usePreferences();
@@ -149,9 +144,6 @@ export default function Checki() {
           <a href="#/trip" aria-current={route === "trip" ? "page" : undefined}>
             3 · Trip plan
           </a>
-          <a href="#/map" aria-current={route === "map" ? "page" : undefined}>
-            4 · Store map
-          </a>
         </nav>
       </header>
 
@@ -180,10 +172,8 @@ export default function Checki() {
             onFiltersChange={setCompareFilters}
             storeChecks={storeChecks}
           />
-        ) : route === "trip" ? (
-          <TripPage location={location} onLocationChange={setLocation} items={items} comparison={comparison.state} filters={compareFilters} />
         ) : (
-          <MapPage location={location} items={items} comparison={comparison.state} filters={compareFilters} />
+          <TripPage location={location} onLocationChange={setLocation} items={items} comparison={comparison.state} filters={compareFilters} />
         )}
       </div>
     </main>
