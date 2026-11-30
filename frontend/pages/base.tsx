@@ -172,6 +172,7 @@ export default function Checki() {
         ) : route === "compare" ? (
           <ComparePage
             location={location}
+            onLocationChange={setLocation}
             items={items}
             comparison={comparison.state}
             onRetry={comparison.retry}
@@ -180,7 +181,7 @@ export default function Checki() {
             storeChecks={storeChecks}
           />
         ) : route === "trip" ? (
-          <TripPage location={location} items={items} comparison={comparison.state} filters={compareFilters} />
+          <TripPage location={location} onLocationChange={setLocation} items={items} comparison={comparison.state} filters={compareFilters} />
         ) : (
           <MapPage location={location} items={items} comparison={comparison.state} filters={compareFilters} />
         )}

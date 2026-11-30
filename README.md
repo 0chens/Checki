@@ -18,6 +18,23 @@ pick the cheapest or closest place to shop.
 4. **Store map**: the same stores on a map, with hours, phone numbers and
    travel times from Google.
 
+## Status: viable, not perfect
+
+The whole flow works end to end (list, compare, trip plan with a route map,
+store map, login and preferences), but these are known gaps:
+
+- Store website checks (Browser Use) need `BROWSER_USE_API_KEY` and haven't
+  been run against real store sites yet.
+- Prices come from Google Shopping, so stores that don't list there (Trader
+  Joe's, Market Basket) only get prices from a website check.
+- Stores, branches and distances are measured from the location in the
+  header. When the browser is somewhere else, Compare stores and the trip plan
+  offer "Use my current location"; until then the nearest branch can be missed.
+- The trip plan weighs straight-line distance from where you start; the route
+  map's times and miles come from Google Maps.
+- Saving the list and preferences to Supabase hasn't been tested with a real
+  account yet.
+
 ## Repo layout
 
 - `frontend/`: Vite + React + TypeScript app. See [frontend/README.md](frontend/README.md).

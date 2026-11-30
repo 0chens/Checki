@@ -3,11 +3,12 @@
 // (lib/tripRoute.ts), then check items off while shopping.
 
 import { useEffect, useState } from "react";
+import LocationNudge from "../components/locationNudge";
 import TripMap from "../components/tripMap";
-import { DEFAULT_LOCATION, type ListItem, planTrip, type SavedLocation, type Travel, type TripPlan } from "../lib/api";
-import { arrangeStores, type CompareFilters, type CompareState } from "../lib/comparison";
+import { DEFAULT_LOCATION, type ListItem, planTrip, type SavedLocation, type Travel, type TripPlan, type TripStop } from "../lib/api";
+import { arrangeStores, type CompareFilters, type CompareState, DISTANCE_CEILING } from "../lib/comparison";
 import { isPreferredStore, mileCostFrom, usePreferences } from "../lib/preferences";
-import { googleMapsLink, type RouteMode, useTripRoute } from "../lib/tripRoute";
+import { googleMapsLink, milesBetween, type RouteMode, useStartPoint, useTripRoute } from "../lib/tripRoute";
 import { money, usePersistentState } from "../lib/utils";
 
 type PlanState =
@@ -32,6 +33,7 @@ const MILE_OPTIONS = [
 
 type Props = {
   location: SavedLocation;
+  onLocationChange: (location: SavedLocation) => void;
   items: ListItem[];
   // The compare page's comparison and filters: the plan uses the stores it shows within the distance limit.
   comparison: CompareState;
@@ -45,7 +47,7 @@ const minutes = (seconds: number) => {
 };
 const legText = (leg: Travel, words: string) => `${minutes(leg.seconds)} ${words} · ${miles(leg.meters)}`;
 
-export default function TripPage({ location, items, comparison, filters }: Props) {
+export default function TripPage({ location, onLocationChange, items, comparison, filters }: Props) {
   const [maxStops, setMaxStops] = usePersistentState("checki.tripStops", 2);
   // Signed-in users start from their saved priority; "Only my stores" uses their favorite stores.
   const preferences = usePreferences();
@@ -55,14 +57,32 @@ export default function TripPage({ location, items, comparison, filters }: Props
   const [mode, setMode] = usePersistentState<RouteMode>("checki.tripMode", "DRIVE");
   const [state, setState] = useState<PlanState>({ status: "idle" });
 
+  const center = { lat: location.lat ?? DEFAULT_LOCATION.lat!, lng: location.lng ?? DEFAULT_LOCATION.lng! };
+  // Where the trip starts: the browser's position if allowed, else the location in the header.
+  const start = useStartPoint(center);
+
   const data = "data" in comparison ? comparison.data : undefined;
-  // Budget and "whole list only" are about one store, so a split trip ignores them; distance still applies.
-  const { visibleStores } = arrangeStores(data?.stores ?? [], { ...filters, maxPrice: null, fullListOnly: false });
+  // Budget and "whole list only" are about one store, so a split trip ignores them. The distance
+  // limit still applies, measured from where the trip starts (below).
+  const { visibleStores } = arrangeStores(data?.stores ?? [], {
+    ...filters,
+    maxPrice: null,
+    fullListOnly: false,
+    maxDistance: DISTANCE_CEILING,
+  });
   const hasFavorites = (preferences?.preferredStores.length ?? 0) > 0;
   const mineOnly = onlyMine && hasFavorites;
-  const stores = visibleStores.filter(
-    (store) => store.lines.length > 0 && (!mineOnly || isPreferredStore(preferences, store.name)),
-  );
+  // Compare stores measures distance from the header's location; a trip is from where it starts.
+  const stores = visibleStores
+    .filter((store) => store.lines.length > 0 && (!mineOnly || isPreferredStore(preferences, store.name)))
+    .map((store) =>
+      start && store.lat !== null && store.lng !== null
+        ? { ...store, distance: Math.round(milesBetween(start.point, { lat: store.lat, lng: store.lng }) * 10) / 10 }
+        : store,
+    )
+    .filter(
+      (store) => filters.maxDistance >= DISTANCE_CEILING || store.distance === null || store.distance <= filters.maxDistance,
+    );
 
   const requestKey = JSON.stringify([
     maxStops,
@@ -88,8 +108,7 @@ export default function TripPage({ location, items, comparison, filters }: Props
   }, [requestKey]);
 
   const plan = "plan" in state ? state.plan : undefined;
-  const center = { lat: location.lat ?? DEFAULT_LOCATION.lat!, lng: location.lng ?? DEFAULT_LOCATION.lng! };
-  const trip = useTripRoute(plan?.stops ?? [], center, mode);
+  const trip = useTripRoute(plan?.stops ?? [], center, mode, start);
 
   if (items.length === 0) {
     return (
@@ -100,6 +119,16 @@ export default function TripPage({ location, items, comparison, filters }: Props
     );
   }
 
+  // Straight-line miles from the trip's start, once the stop is on the map; else the
+  // comparison's distance, which is measured from the header's location.
+  function stopDistance(stop: TripStop) {
+    const position = trip.ordered.find((placed) => placed.stop === stop)?.position;
+    if (start && position) {
+      const words = start.source === "here" ? "from you" : `from ${location.label}`;
+      return `${milesBetween(start.point, position).toFixed(1)} mi ${words}`;
+    }
+    return stop.distance !== null ? `${stop.distance.toFixed(1)} mi from ${location.label}` : null;
+  }
   const modeWords = ROUTE_MODES.find((option) => option.value === mode)!.words;
   const titles = new Map(items.map((item) => [item.id, item.title]));
   const planned = plan?.stops.flatMap((stop) => stop.items.map((line) => line.itemId)) ?? [];
@@ -178,6 +207,11 @@ export default function TripPage({ location, items, comparison, filters }: Props
       </form>
 
       <section aria-label="Your trip plan" className={state.status === "loading" ? "is-stale" : undefined}>
+        <LocationNudge
+          location={location}
+          onChange={onLocationChange}
+          here={start?.source === "here" ? start.point : null}
+        />
         {comparison.status === "error" && (
           <div className="notice error">
             <p>{comparison.error}</p>
@@ -265,9 +299,7 @@ export default function TripPage({ location, items, comparison, filters }: Props
                   </h3>
                   {(stop.address || stop.distance !== null) && (
                     <p className="address">
-                      {[stop.address, stop.distance !== null && `${stop.distance.toFixed(1)} mi away`]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      {[stop.address, stopDistance(stop)].filter(Boolean).join(" · ")}
                     </p>
                   )}
                   {trip.route?.legs[index] && (

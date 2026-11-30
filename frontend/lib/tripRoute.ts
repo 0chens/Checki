@@ -15,7 +15,7 @@ type RouteState =
   | { status: "error"; key: string; error: string };
 
 /** The user's position from the browser, else the location picked in the header (null while asking). */
-function useStartPoint(center: Coordinates): StartPoint | null {
+export function useStartPoint(center: Coordinates): StartPoint | null {
   const [here, setHere] = useState<Coordinates | null | undefined>(undefined);
   useEffect(() => {
     if (!navigator.geolocation) {
@@ -34,6 +34,15 @@ function useStartPoint(center: Coordinates): StartPoint | null {
   }, []);
   if (here === undefined) return null;
   return here ? { point: here, source: "here" } : { point: center, source: "search" };
+}
+
+/** Straight-line miles between two points. */
+export function milesBetween(a: Coordinates, b: Coordinates) {
+  const radians = (degrees: number) => (degrees * Math.PI) / 180;
+  const dLat = radians(b.lat - a.lat);
+  const dLng = radians(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(radians(a.lat)) * Math.cos(radians(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.sqrt(h));
 }
 
 /** Each stop's position: the branch the comparison found, else a Google Places lookup (null if none). */
@@ -79,8 +88,7 @@ export type PlacedStop = { stop: TripStop; position: Coordinates };
  * The trip's start, its stops in visiting order (Google's order once the route is in,
  * else the plan's), the route, and the stops that couldn't be put on the map.
  */
-export function useTripRoute(stops: TripStop[], center: Coordinates, mode: RouteMode) {
-  const start = useStartPoint(center);
+export function useTripRoute(stops: TripStop[], center: Coordinates, mode: RouteMode, start: StartPoint | null) {
   const positions = useStopPositions(stops, center);
   const placed: PlacedStop[] = stops.flatMap((stop) => {
     const position = positions.get(stop.storeName);

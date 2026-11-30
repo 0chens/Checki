@@ -68,6 +68,10 @@ loaded from the Supabase `profiles` table, or asked for the first time.
   for both pages.
 - `components/locationPicker.tsx`: where to shop near: the browser's current
   location, a typed street address, or a city/ZIP code from the autocomplete.
+- `components/locationNudge.tsx`: when the browser's position is over a mile
+  from the header's location, offers "Use my current location" on Compare
+  stores and the trip plan, so the nearest branches and real distances are used.
+  Compare stores also links to the trip plan ("Build trip plan").
 - `components/searchBox.tsx`: grocery search bar with autocomplete. Suggestions
   come from `lib/groceryTerms.ts` (common grocery items, matched in the browser,
   so they use no SerpApi searches) plus recent searches saved in localStorage.

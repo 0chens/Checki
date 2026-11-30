@@ -9,10 +9,12 @@ import {
 } from "../lib/comparison";
 import { filtersFrom, isPreferredStore, usePreferences } from "../lib/preferences";
 import type { StoreCheckState, StoreChecks } from "../lib/storeChecks";
+import LocationNudge from "../components/locationNudge";
 import { money, timeAgo } from "../lib/utils";
 
 type Props = {
   location: SavedLocation;
+  onLocationChange: (location: SavedLocation) => void;
   items: ListItem[];
   // Fetched in base.tsx so the store map shows these same stores.
   comparison: CompareState;
@@ -33,6 +35,7 @@ const STOCK_LABELS: Record<NonNullable<StoreLine["stock"]>, string> = {
 
 export default function ComparePage({
   location,
+  onLocationChange,
   items,
   comparison: state,
   onRetry,
@@ -164,6 +167,14 @@ export default function ComparePage({
           </div>
           <a className="list-badge" href="#/list">{items.length}-item list · Edit</a>
         </div>
+
+        <LocationNudge location={location} onChange={onLocationChange} />
+
+        {data && visibleStores.length > 0 && (
+          <a className="primary build-plan" href="#/trip">
+            Build trip plan →
+          </a>
+        )}
 
         {state.status === "error" && (
           <div className="notice error" role="alert">
