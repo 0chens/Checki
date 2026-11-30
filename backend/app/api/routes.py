@@ -11,12 +11,15 @@ from backend.app.schemas.grocery import (
     SearchResponse,
     StoreCheckJob,
     StoreCheckRequest,
+    TripPlan,
+    TripPlanRequest,
 )
 from backend.app.schemas.stores import LocatedStore, LocateStores, Travel, TravelRequest
 from backend.app.services import store_checks
 from backend.app.services.catalog import search_products
 from backend.app.services.comparison import compare_list
 from backend.app.services.store_map import locate_stores
+from backend.app.services.trip_planner import plan_trip
 from backend.app.services.user_location import LocationNotFound, from_address, from_position
 from integrations import google_places
 from integrations.distance_matrix import travel_times
@@ -177,6 +180,19 @@ def store_check_status(job_id: str):
     if job is None:
         raise HTTPException(status_code=404, detail="That store check is gone; the server may have restarted.")
     return vars(job)
+@router.post("/trip-plan", response_model=TripPlan)
+def trip_plan(request: TripPlanRequest):
+    """Split the list across up to `maxStops` of the compared stores for the lowest total,
+    counting distance. Uses only the stores sent, so it costs no credits."""
+    plan = plan_trip(
+        [store.model_dump() for store in request.stores],
+        [item.model_dump() for item in request.items],
+        max_stops=request.maxStops,
+        mile_cost=request.mileCost,
+    )
+    if plan is None:
+        raise HTTPException(status_code=422, detail="None of these stores sells anything on your list.")
+    return plan
 
 
 @router.post("/stores/locate", response_model=list[LocatedStore])

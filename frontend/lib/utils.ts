@@ -41,11 +41,12 @@ export function usePersistentState<T>(key: string, initial: T) {
   return [value, setValue] as const;
 }
 
-export type Route = "list" | "compare" | "map";
+export type Route = "list" | "compare" | "trip" | "map";
 
 export function useHashRoute(): Route {
   const read = (): Route => {
     if (window.location.hash === "#/compare") return "compare";
+    if (window.location.hash === "#/trip") return "trip";
     if (window.location.hash === "#/map") return "map";
     return "list";
   };

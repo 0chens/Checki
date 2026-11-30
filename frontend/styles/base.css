@@ -237,3 +237,21 @@ footer { margin-top: 18px; font-size: 11px; line-height: 1.6; }
   .map-frame { order: 0; position: sticky; top: 16px; height: 600px; }
   .map-sidebar { max-height: 600px; overflow-y: auto; padding-right: 4px; }
 }
+
+/* Trip plan page */
+.compare-layout fieldset.priority + fieldset.priority { margin-top: 16px; }
+.fine-print { margin: 12px 0 0; font-size: 12px; line-height: 1.5; opacity: 0.75; }
+.trip-summary { font-size: 15px; font-weight: 600; }
+.trip-progress { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 12px; font-size: 13px; }
+.trip-progress p { margin: 0; }
+.trip-progress button { padding: 4px 0; font-size: 12px; }
+.trip-stops { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.checklist { margin: 12px 0 0; padding: 0; list-style: none; }
+.checklist li + li { border-top: 1px solid var(--mist); }
+.checklist label { display: flex; align-items: center; gap: 10px; padding: 9px 0; cursor: pointer; font-size: 14px; }
+.checklist input { width: 18px; height: 18px; flex: none; accent-color: var(--navy); }
+.checklist-title { flex: 1; min-width: 0; }
+.checklist-price { font-variant-numeric: tabular-nums; }
+.checklist .is-done .checklist-title { text-decoration: line-through; opacity: 0.55; }
+.trip-stops h3 { justify-content: space-between; }
+.trip-stops .address { margin: 4px 0 0; font-size: 13px; color: var(--muted); }

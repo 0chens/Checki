@@ -11,7 +11,11 @@ pick the cheapest or closest place to shop.
    stores come from Google Places, so stores Google Shopping has no prices for
    are listed too. A store can be checked on its own website (a Browser Use
    agent) for that branch's price and stock.
-3. **Store map**: the same stores on a map, with hours, phone numbers and
+3. **Trip plan**: splits the list across up to 3 stores for the lowest total,
+   weighing the extra driving ("Get 4 items at Stop & Shop ($13.66) and 2 items
+   at Whole Foods ($6.28). Total: $19.94 plus 3.1 miles. Saves $5.30 compared
+   with the best single store."), with a checklist to tick off while shopping.
+4. **Store map**: the same stores on a map, with hours, phone numbers and
    travel times from Google.
 
 ## Repo layout

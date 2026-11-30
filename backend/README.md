@@ -40,6 +40,7 @@ Interactive docs: http://127.0.0.1:8000/docs
 | GET | `/api/locations/address?q=` | A typed street address: its exact point, shopping from its ZIP code | one Google Places search, not saved |
 | GET | `/api/locations/here?lat=&lng=` | The browser's current position: that point, shopping from its ZIP code (Geocoding API if enabled on the key, else the nearest grocery store's ZIP) | Google Places / Geocoding, not saved |
 | GET | `/api/products/search?q=&location=&lat=&lng=` | Google Shopping results from nearby physical stores, grouped by product (same store rules as `/api/compare`) | 1 SerpApi search unless saved, plus up to `SERPAPI_MAX_EXTRA_SEARCHES` follow-ups when few nearby stores have it; Google Places for the nearby stores (saved for a day) |
+| POST | `/api/trip-plan` | Split the list across up to `maxStops` (1–3) of the compared stores for the lowest total, counting each mile as `mileCost` dollars (see "Trip plan" below) | none; uses only the stores sent |
 | POST | `/api/compare` | Price the whole list at every nearby physical store, plus the nearby grocery stores Google Shopping has no prices from | reuses the searches' saved answers; Google Places as above |
 | POST | `/api/stores/locate` | The compared stores' branches with phone and hours (Google Places Text Search), so the map shows the compare page's stores | one live Google Places search per store (opening hours must be current) |
 | POST | `/api/travel` | Travel time and distance from `origin` to each store (Google Routes API) | Google Maps Platform usage |
@@ -116,6 +117,24 @@ its card, not Google Shopping's "Nearby, 2 mi".
    Items the website search didn't find keep their Google Shopping listing. A
    roster store with no Google Shopping prices joins the ranking this way.
 6. `app/services/inventory.py` `compare_stores` totals and ranks the stores.
+
+## Trip plan
+
+`app/services/trip_planner.py` takes the stores `/api/compare` returned (the
+frontend sends back the ones within the user's distance limit) and:
+
+1. tries every set of up to `maxStops` stores (at most about 10,000 sets for 40
+   stores and 3 stops, a fraction of a second);
+2. in each set, buys every item at the store that sells it cheapest, so an item
+   one store doesn't carry moves to the next-best store in the set;
+3. keeps the set that covers the most items, then has the lowest
+   `price + mileCost × miles`. Miles are each store's distance from the user,
+   added up; a store with no known distance counts as the farthest known one.
+
+It also finds the best single store, and reports the savings against it when
+both get the same items. The response's `summary` reads like "Get 9 items at
+Stop & Shop ($42.17) and 2 items at Whole Foods ($11.48). Total: $53.65 plus
+3.1 miles. Saves $8.20 compared with the best single store."
 
 ## Credits and caching
 
