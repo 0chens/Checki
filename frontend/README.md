@@ -33,6 +33,10 @@ loaded from the Supabase `profiles` table, or asked for the first time.
 - `pages/login.tsx`: the Supabase log in / sign up screen. Once signed in it
   loads the user's preferences and shows the app, with "Preferences" and
   "Log out" buttons. `pages/preferences.tsx` is the preferences form.
+- `lib/cloudState.ts`: for signed-in users, keeps the grocery list (Supabase
+  `grocery_items`) and recent searches (`profiles.recent_searches`) in their
+  account, with the browser copy as a cache. Logging out clears the browser
+  copy, the trip checklist included.
 - `lib/preferences.tsx`: loads and saves preferences and shares them with the
   pages. Compare stores starts from them (distance, sort order, budget); the
   compare page, trip plan and map mark favorite stores "Your store"; the trip

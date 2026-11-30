@@ -117,7 +117,7 @@ export default function LoginGate({ children }: { children: ReactNode }) {
 
   async function handleLogOut() {
     // The list and searches belong to the account, so the next person on this browser must not see them.
-    ["checki.list", "checki.recentSearches"].forEach((key) => localStorage.removeItem(key));
+    ["checki.list", "checki.recentSearches", "checki.tripChecked"].forEach((key) => localStorage.removeItem(key));
     await supabase!.auth.signOut();
   }
 
