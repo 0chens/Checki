@@ -1,5 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { UserIdContext } from "../lib/cloudState";
 import {
   DEFAULT_PREFERENCES,
   loadPreferences,
@@ -114,6 +115,12 @@ export default function LoginGate({ children }: { children: ReactNode }) {
     }
   }
 
+  async function handleLogOut() {
+    // The list and searches belong to the account, so the next person on this browser must not see them.
+    ["checki.list", "checki.recentSearches"].forEach((key) => localStorage.removeItem(key));
+    await supabase!.auth.signOut();
+  }
+
   if (session === undefined) return <p style={{ textAlign: "center" }}>Loading Checki…</p>;
 
   if (session) {
@@ -136,17 +143,19 @@ export default function LoginGate({ children }: { children: ReactNode }) {
     }
 
     return (
-      <PreferencesProvider value={preferences}>
-        {children}
-        <div style={{ position: "fixed", right: 14, bottom: 10, fontSize: 12, display: "flex", gap: 14 }}>
-          <button type="button" onClick={() => setEditing(true)} style={{ fontSize: 12 }}>
-            Preferences
-          </button>
-          <button type="button" onClick={() => supabase!.auth.signOut()} style={{ fontSize: 12 }}>
-            Log out ({session.user.user_metadata?.username || session.user.email})
-          </button>
-        </div>
-      </PreferencesProvider>
+      <UserIdContext.Provider value={session.user.id}>
+        <PreferencesProvider value={preferences}>
+          {children}
+          <div style={{ position: "fixed", right: 14, bottom: 10, fontSize: 12, display: "flex", gap: 14 }}>
+            <button type="button" onClick={() => setEditing(true)} style={{ fontSize: 12 }}>
+              Preferences
+            </button>
+            <button type="button" onClick={handleLogOut} style={{ fontSize: 12 }}>
+              Log out ({session.user.user_metadata?.username || session.user.email})
+            </button>
+          </div>
+        </PreferencesProvider>
+      </UserIdContext.Provider>
     );
   }
 

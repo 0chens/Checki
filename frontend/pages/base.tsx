@@ -8,6 +8,7 @@ import {
   type SearchResponse,
   searchProducts,
 } from "../lib/api";
+import { itemsCloud, recentSearchesCloud, useCloudState } from "../lib/cloudState";
 import { type CompareFilters, useComparison } from "../lib/comparison";
 import { filtersFrom, usePreferences } from "../lib/preferences";
 import { usePersistentState, useHashRoute } from "../lib/utils";
@@ -39,8 +40,9 @@ const HEADINGS = {
 export default function Checki() {
   const route = useHashRoute();
   const [location, setLocation] = usePersistentState<SavedLocation>("checki.location", DEFAULT_LOCATION);
-  const [items, setItems] = usePersistentState<ListItem[]>("checki.list", []);
-  const [recentSearches, setRecentSearches] = usePersistentState<string[]>("checki.recentSearches", []);
+  // Saved to the user's Supabase account when signed in (see lib/cloudState.ts).
+  const [items, setItems] = useCloudState<ListItem[]>("checki.list", [], itemsCloud);
+  const [recentSearches, setRecentSearches] = useCloudState<string[]>("checki.recentSearches", [], recentSearchesCloud);
   const [search, setSearch] = useState<SearchState>({ status: "idle", query: "" });
   const searchController = useRef<AbortController | null>(null);
   // One comparison and one set of filters for both the compare page and the store map.
