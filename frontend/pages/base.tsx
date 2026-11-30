@@ -8,7 +8,8 @@ import {
   type SearchResponse,
   searchProducts,
 } from "../lib/api";
-import { type CompareFilters, DEFAULT_FILTERS, useComparison } from "../lib/comparison";
+import { type CompareFilters, useComparison } from "../lib/comparison";
+import { filtersFrom, usePreferences } from "../lib/preferences";
 import { useStoreChecks } from "../lib/storeChecks";
 import { usePersistentState, useHashRoute } from "../lib/utils";
 import ComparePage from "./compare";
@@ -45,7 +46,9 @@ export default function Checki() {
   const searchController = useRef<AbortController | null>(null);
   // One comparison and one set of filters for both the compare page and the store map.
   const comparison = useComparison(location, items, route !== "list");
-  const [compareFilters, setCompareFilters] = useState<CompareFilters>(DEFAULT_FILTERS);
+  // The filters start from the user's saved preferences (the defaults when they have none).
+  const preferences = usePreferences();
+  const [compareFilters, setCompareFilters] = useState<CompareFilters>(() => filtersFrom(preferences));
   // Store website checks outlive page switches; a finished one refetches the comparison.
   const storeChecks = useStoreChecks(location, items, comparison.retry);
 

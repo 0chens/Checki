@@ -4,10 +4,10 @@ import {
   arrangeStores,
   type CompareFilters,
   type CompareState,
-  DEFAULT_FILTERS,
   DISTANCE_CEILING,
   type SortOrder,
 } from "../lib/comparison";
+import { filtersFrom, isPreferredStore, usePreferences } from "../lib/preferences";
 import type { StoreCheckState, StoreChecks } from "../lib/storeChecks";
 import { money, timeAgo } from "../lib/utils";
 
@@ -48,8 +48,11 @@ export default function ComparePage({
   const setSortOrder = (value: SortOrder) => update({ sortOrder: value });
   const setFullListOnly = (value: boolean) => update({ fullListOnly: value });
 
+  const preferences = usePreferences();
+  const yourStore = (store: StoreResult) => (isPreferredStore(preferences, store.name) ? ["Your store"] : []);
+
   function resetFilters() {
-    onFiltersChange(DEFAULT_FILTERS);
+    onFiltersChange(filtersFrom(preferences));
   }
 
   if (items.length === 0) {
@@ -184,7 +187,9 @@ export default function ComparePage({
             {fullStores.length > 0 && (
               <>
                 <h3 className="group-title">Has your whole list</h3>
-                <div className="store-list">{fullStores.map((store) => card(store, badgesFor(store)))}</div>
+                <div className="store-list">
+                  {fullStores.map((store) => card(store, [...yourStore(store), ...badgesFor(store)]))}
+                </div>
               </>
             )}
 
@@ -200,7 +205,7 @@ export default function ComparePage({
             {partialStores.length > 0 && (
               <>
                 <h3 className="group-title">Missing some items</h3>
-                <div className="store-list">{partialStores.map((store) => card(store, []))}</div>
+                <div className="store-list">{partialStores.map((store) => card(store, yourStore(store)))}</div>
               </>
             )}
 
