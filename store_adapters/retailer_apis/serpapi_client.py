@@ -4,30 +4,28 @@ Built on the original ``serpapi_testing.search_groceries`` call. It covers three
 SerpApi endpoints:
 
 * Google Shopping (``engine=google_shopping``): product listings and prices.
-* Google Maps (``engine=google_maps``): where a nearby store actually is.
+* Google Maps (``engine=google_maps``): where a nearby store actually is. Only
+  used when no Google Places key is set (see ``backend/app/services/store_roster.py``).
 * Locations API (``/locations.json``): location autocomplete. This one is free.
 
-Every response is cached on disk under ``data/cache/serpapi`` because the free
-plan only allows 250 searches a month. A repeated search within the TTL costs
-nothing.
+Every answer is saved in Checki's database (``storage``) because the free plan
+only allows 250 searches a month. A repeated search within its TTL costs nothing.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
-import time
-from pathlib import Path
+from dataclasses import dataclass
+from urllib.parse import parse_qs, urlsplit
 
 import requests
 
+import storage
+
 SEARCH_URL = "https://serpapi.com/search.json"
 LOCATIONS_URL = "https://serpapi.com/locations.json"
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CACHE_DIR = REPO_ROOT / "data" / "cache" / "serpapi"
 
 # Prices move during the day; store locations and place names barely move.
 SHOPPING_TTL_SECONDS = 6 * 60 * 60
@@ -47,41 +45,13 @@ class SerpApiError(RuntimeError):
 # Cache + transport
 # --------------------------------------------------------------------------
 
-def _cache_dir() -> Path:
-    return Path(os.getenv("SERPAPI_CACHE_DIR", DEFAULT_CACHE_DIR))
-
-
-def _cache_path(kind: str, params: dict) -> Path:
+def _cache_key(params: dict) -> str:
+    # The same key the old JSON file cache used, so its imported answers still hit.
     safe = {k: v for k, v in params.items() if k != "api_key"}
-    digest = hashlib.sha1(json.dumps(safe, sort_keys=True).encode()).hexdigest()[:20]
-    return _cache_dir() / f"{kind}-{digest}.json"
+    return hashlib.sha1(json.dumps(safe, sort_keys=True).encode()).hexdigest()[:20]
 
 
-def _read_cache(path: Path, ttl_seconds: int):
-    try:
-        cached = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if time.time() - cached.get("fetched_at", 0) > ttl_seconds:
-        return None
-    return cached["data"], cached["fetched_at"]
-
-
-def _write_cache(path: Path, data, fetched_at: float) -> None:
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"fetched_at": fetched_at, "data": data}), encoding="utf-8")
-    except OSError:
-        pass  # A cache miss next time is fine; never fail the request over it.
-
-
-def _fetch(url: str, params: dict, kind: str, ttl_seconds: int):
-    """GET a SerpApi URL, using the disk cache. Returns (data, fetched_at)."""
-    path = _cache_path(kind, params)
-    cached = _read_cache(path, ttl_seconds)
-    if cached is not None:
-        return cached
-
+def _request(url: str, params: dict):
     try:
         response = requests.get(url, params=params, timeout=30)
     except requests.RequestException:
@@ -95,37 +65,68 @@ def _fetch(url: str, params: dict, kind: str, ttl_seconds: int):
     if isinstance(data, dict) and data.get("error"):
         message = str(data["error"])
         if _NO_RESULTS_MARKER in message:
-            data = {}  # Google simply found nothing; cache the empty answer.
-        else:
-            raise SerpApiError(f"SerpApi reported an error: {message}")
-    elif response.status_code != 200:
+            return {}  # Google simply found nothing; cache the empty answer.
+        raise SerpApiError(f"SerpApi reported an error: {message}")
+    if response.status_code != 200:
         raise SerpApiError(
             f"SerpApi returned HTTP {response.status_code}. "
             "Check your API key and account quota."
         )
-    elif data is None:
+    if data is None:
         raise SerpApiError("SerpApi returned an unreadable response.")
+    return data
 
-    fetched_at = time.time()
-    _write_cache(path, data, fetched_at)
-    return data, fetched_at
+
+def _fetch(url: str, params: dict, kind: str, ttl_seconds: int):
+    """GET a SerpApi URL, reusing a saved answer inside its TTL. Returns (data, fetched_at)."""
+    return storage.cached(
+        f"serpapi_{kind}", _cache_key(params), ttl_seconds, lambda: _request(url, params), service="serpapi"
+    )
 
 
 # --------------------------------------------------------------------------
 # Google Shopping
 # --------------------------------------------------------------------------
 
-def search_shopping(product: str, location: str, api_key: str):
-    """Search Google Shopping. Returns (raw listings, fetched_at timestamp)."""
+def normalize_search(text: str) -> str:
+    """Google ignores case and spacing; normalizing lets "Eggs" reuse the "eggs" answer."""
+    return " ".join(text.lower().split())
+
+
+@dataclass
+class ShoppingPage:
+    """One Google Shopping search."""
+
+    query: str
+    listings: list[dict]
+    fetched_at: float
+    # Google's "Nearby" filter for this search: {"q", "shoprs"} for the same search
+    # narrowed to listings in stock at stores near the location. None if not offered.
+    nearby_filter: dict | None = None
+
+
+def _filter_search(option: dict, query: str) -> dict:
+    """The q and shoprs parameters of one Google Shopping filter option."""
+    link_q = parse_qs(urlsplit(option.get("serpapi_link") or "").query).get("q")
+    return {"q": link_q[0] if link_q else query, "shoprs": option["shoprs"]}
+
+
+def search_shopping(product: str, location: str, api_key: str, *, shoprs: str | None = None) -> ShoppingPage:
+    """Search Google Shopping (1 credit unless saved within 6 hours).
+
+    ``shoprs`` applies one of Google's filters from an earlier page, e.g. its
+    ``nearby_filter``; pass that filter's ``q`` as ``product``.
+    """
     parameters = {
         "engine": "google_shopping",
-        # Google ignores case/spacing; normalizing lets "Eggs" reuse the "eggs" cache.
-        "q": " ".join(product.lower().split()),
+        "q": normalize_search(product),
         "location": location,
         "gl": "us",
         "hl": "en",
         "api_key": api_key,
     }
+    if shoprs:
+        parameters["shoprs"] = shoprs
     data, fetched_at = _fetch(SEARCH_URL, parameters, "shopping", SHOPPING_TTL_SECONDS)
 
     listings = list(data.get("shopping_results", []))
@@ -140,13 +141,22 @@ def search_shopping(product: str, location: str, api_key: str):
         if key not in seen:
             seen.add(key)
             unique.append(item)
-    return unique, fetched_at
+
+    nearby_filter = next(
+        (
+            _filter_search(option, parameters["q"])
+            for group in data.get("filters", [])
+            for option in group.get("options") or []
+            if option.get("text") == "Nearby" and option.get("shoprs")
+        ),
+        None,
+    )
+    return ShoppingPage(parameters["q"], unique, fetched_at, nearby_filter)
 
 
 def search_groceries(product, location, api_key):
     """Search Google Shopping and return product listings (original interface)."""
-    listings, _ = search_shopping(product, location, api_key)
-    return listings
+    return search_shopping(product, location, api_key).listings
 
 
 def parse_nearby(extensions) -> tuple[bool, float | None]:
@@ -243,6 +253,30 @@ def same_store(wanted_name: str, place_title: str) -> bool:
     squashed_wanted = re.sub(r"[^a-z0-9]", "", wanted_name.lower())
     squashed_title = re.sub(r"[^a-z0-9]", "", place_title.lower())
     return len(squashed_title) >= 5 and squashed_title in squashed_wanted
+
+
+# Words a chain adds for one kind of branch: "CVS Pharmacy", "Walmart Supercenter".
+_BRANCH_KIND_WORDS = {
+    "pharmacy", "drug", "drugs", "drugstore", "supercenter", "superstore", "wholesale",
+    "club", "express", "neighborhood",
+}
+
+
+def same_chain(name: str, other: str) -> bool:
+    """Is ``other`` (a place) the same chain as ``name`` (usually a seller)?
+
+    Every word of ``name`` in ``other`` counts, as for ``same_store`` ("Target" and
+    "Target Grocery", "Roche Bros" and "Roche Bros. Downtown Crossing"). The other
+    way round counts only when ``name``'s extra words just say what kind of branch
+    it is ("CVS Pharmacy" and "CVS"), so "Five Star Foods" isn't "Star Market".
+    Names made only of generic words ("The Market") match nothing.
+    """
+    names, others = _store_tokens(name), _store_tokens(other)
+    if not names or not others:
+        return False
+    if same_store(name, other):
+        return True
+    return others < names and names - others <= _BRANCH_KIND_WORDS
 
 
 # Google Maps place types that mean "a shop you can buy groceries in".

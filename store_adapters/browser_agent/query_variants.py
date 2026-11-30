@@ -1,24 +1,26 @@
-"""Other ways a store might name a grocery item, so a store search can still find
-it when the site words it differently ("2% milk" vs "reduced fat milk").
+"""Other ways a store might name a grocery item, so a search can still find it
+when the store words it differently ("2% milk" vs "reduced fat milk").
+
+The grocery dictionary (``store_adapters/matching/grocery_terms.py``) answers
+first, without any API call. Claude is asked only for a search the dictionary
+has no phrasings for, and its answer is saved in Checki's database for a year,
+so each search is asked about once, whoever searches it next.
 
 Checki writes the phrasings, not the browser agent, so every store is searched
-with the same words. One Claude call per new search; answers are cached on disk
-for 30 days under ``data/cache/query_variants``.
+with the same words.
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
-import time
-from pathlib import Path
-
 import anthropic
 from pydantic import BaseModel, Field
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-CACHE_DIR = REPO_ROOT / "data" / "cache" / "query_variants"
-CACHE_TTL_SECONDS = 30 * 24 * 60 * 60
+import storage
+from store_adapters.matching.grocery_terms import alternative_searches
+
+CACHE_TTL_SECONDS = 365 * 24 * 60 * 60
+# Claude is asked for this many once; callers take as many as they need.
+CLAUDE_PHRASINGS = 5
 
 MODEL = "claude-opus-5-5"
 
@@ -41,29 +43,6 @@ class QueryVariantError(RuntimeError):
 
 def _normalize(query: str) -> str:
     return " ".join(query.lower().split())
-
-
-def _cache_path(query: str, count: int) -> Path:
-    digest = hashlib.sha1(f"{count}:{query}".encode()).hexdigest()[:20]
-    return CACHE_DIR / f"variants-{digest}.json"
-
-
-def _read_cache(path: Path) -> list[str] | None:
-    try:
-        cached = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if time.time() - cached.get("fetched_at", 0) > CACHE_TTL_SECONDS:
-        return None
-    return cached.get("queries")
-
-
-def _write_cache(path: Path, queries: list[str]) -> None:
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"fetched_at": time.time(), "queries": queries}), encoding="utf-8")
-    except OSError:
-        pass  # A cache miss next time is fine.
 
 
 def _ask_claude(query: str, count: int, client: anthropic.Anthropic | None) -> list[str]:
@@ -97,21 +76,30 @@ def _ask_claude(query: str, count: int, client: anthropic.Anthropic | None) -> l
     return response.parsed_output.queries
 
 
+def claude_phrasings(query: str, client: anthropic.Anthropic | None = None) -> list[str]:
+    """Claude's other phrasings of a search, from the database when it was asked before."""
+    phrasings, _ = storage.cached(
+        "claude_phrasings",
+        storage.digest(_normalize(query)),
+        CACHE_TTL_SECONDS,
+        lambda: _ask_claude(query, CLAUDE_PHRASINGS, client),
+        service="claude",
+    )
+    return phrasings
+
+
 def similar_queries(query: str, count: int = 3, client: anthropic.Anthropic | None = None) -> list[str]:
-    """The search itself, then up to ``count`` other phrasings of the same item.
+    """The search itself, then up to ``count`` other phrasings of the same item:
+    the grocery dictionary's, or Claude's when the dictionary has none.
 
     Reads ANTHROPIC_API_KEY from the environment unless ``client`` is given.
-    Raises QueryVariantError when Claude can't be reached or gives no answer.
+    Raises QueryVariantError when Claude is needed but can't be reached or gives no answer.
     """
     query = " ".join(query.split())
     if count <= 0:
         return [query]
 
-    path = _cache_path(_normalize(query), count)
-    variants = _read_cache(path)
-    if variants is None:
-        variants = _ask_claude(query, count, client)
-        _write_cache(path, variants)
+    variants = alternative_searches(query, count) or claude_phrasings(query, client)
 
     phrasings = [query]
     seen = {_normalize(query)}

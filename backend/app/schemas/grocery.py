@@ -14,6 +14,15 @@ class Location(BaseModel):
     lng: float | None = None
 
 
+class ResolvedLocation(BaseModel):
+    """A typed address or the current position, as the frontend saves a location."""
+
+    canonicalName: str  # Google Shopping location, e.g. "02114,Massachusetts,United States"
+    label: str  # "100 Cambridge St, Boston" or "Current location, Boston"
+    lat: float  # the exact point stores and distances are measured from
+    lng: float
+
+
 class Offer(BaseModel):
     title: str
     store: str
@@ -43,10 +52,14 @@ class Product(BaseModel):
 
 
 class SearchResponse(BaseModel):
-    query: str
+    query: str  # the search as sent to Google Shopping (one spelling, see grocery_terms.normalize_search)
     location: str
     fetchedAt: float
     products: list[Product]
+    # Few nearby stores had the search, so it was also run with Google's "Nearby" filter
+    # and/or other phrasings of it (see services/catalog.py).
+    nearbySearch: bool = False
+    alsoSearched: list[str] = []
 
 
 class CompareItem(BaseModel):
@@ -94,6 +107,7 @@ class WebsiteCheck(BaseModel):
     notes: str | None = None
     outOfStock: list[str] = []  # item ids out of stock at this branch
     notFound: list[str] = []  # item ids the site's search didn't confirm; Google Shopping's data is kept
+    notChecked: list[str] = []  # item ids not checked on the site in the last 6 hours
 
 
 class StoreResult(BaseModel):
@@ -105,11 +119,25 @@ class StoreResult(BaseModel):
     driveMinutes: int | None = None
     distanceSource: Literal["google_shopping", "google_maps"] | None = None
     address: str | None = None
+    website: str | None = None  # the branch's website, from Google Places
+    placeId: str | None = None  # the branch's Google Places ID, when Checki found it
     itemsFound: int
     itemsTotal: int
     missing: list[str]
     lines: list[StoreLine]
     websiteCheck: WebsiteCheck | None = None
+
+
+class OtherStore(BaseModel):
+    """A grocery store near the user (Google Places) that Google Shopping has no
+    prices from for this list. Checking its website prices it."""
+
+    name: str
+    address: str | None = None
+    distance: float | None = None
+    website: str | None = None
+    placeId: str
+    websiteCheck: WebsiteCheck | None = None  # checked, but nothing in stock was found
 
 
 class CompareResponse(BaseModel):
@@ -118,6 +146,7 @@ class CompareResponse(BaseModel):
     fetchedAt: float
     warnings: list[str]
     stores: list[StoreResult]
+    otherStores: list[OtherStore] = []
 
 
 class StoreCheckRequest(BaseModel):
@@ -138,3 +167,5 @@ class StoreCheckJob(BaseModel):
     error: str | None = None
     startedAt: float
     finishedAt: float | None = None
+    reusedItems: int = 0  # items whose check from the last 6 hours was reused instead of searched again
+    checkingItems: int = 0  # items the website is being searched for

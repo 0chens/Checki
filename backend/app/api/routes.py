@@ -1,11 +1,13 @@
 import httpx
 from fastapi import APIRouter, HTTPException, Query
 
+import storage
 from backend.app.core.config import get_settings
 from backend.app.schemas.grocery import (
     CompareRequest,
     CompareResponse,
     Location,
+    ResolvedLocation,
     SearchResponse,
     StoreCheckJob,
     StoreCheckRequest,
@@ -15,6 +17,8 @@ from backend.app.services import store_checks
 from backend.app.services.catalog import search_products
 from backend.app.services.comparison import compare_list
 from backend.app.services.store_map import locate_stores
+from backend.app.services.user_location import LocationNotFound, from_address, from_position
+from integrations import google_places
 from integrations.distance_matrix import travel_times
 from store_adapters.retailer_apis.serpapi_client import SerpApiError, search_locations
 
@@ -46,8 +50,16 @@ def health():
     return {
         "ok": True,
         "serpapiConfigured": bool(get_settings().serpapi_api_key),
+        "placesConfigured": google_places.is_configured(),
         "storeChecksConfigured": store_checks.is_configured(),
     }
+
+
+@router.get("/usage")
+def usage(days: int = Query(default=30, ge=1, le=90)):
+    """Requests to each paid service over the last `days`: how many went out live and
+    how many the database answered instead (see storage/__init__.py)."""
+    return {"days": days, "calls": storage.usage(days)}
 
 
 @router.get("/locations", response_model=list[Location])
@@ -60,6 +72,34 @@ def locations(q: str = Query(min_length=2, max_length=80)):
     return [place for place in places if place["canonicalName"]]
 
 
+def _resolve(lookup, *args):
+    if not google_places.is_configured():
+        raise HTTPException(status_code=503, detail="Address lookups need GOOGLE_PLACES_API_KEY in the .env file.")
+    try:
+        return lookup(*args)
+    except LocationNotFound as error:
+        raise HTTPException(status_code=404, detail=str(error)) from None
+    except SerpApiError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from None
+    except httpx.HTTPStatusError as error:
+        raise HTTPException(status_code=502, detail=f"Google API error: {error.response.text}") from None
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="Couldn't reach Google Maps.") from None
+
+
+@router.get("/locations/address", response_model=ResolvedLocation)
+def location_from_address(q: str = Query(min_length=4, max_length=200)):
+    """A typed street address: its exact point, and its ZIP code's Google Shopping location."""
+    return _resolve(from_address, q.strip())
+
+
+@router.get("/locations/here", response_model=ResolvedLocation)
+def location_here(lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180)):
+    """The browser's current position: that exact point, and the Google Shopping
+    location of its ZIP code (see services/user_location.py)."""
+    return _resolve(from_position, lat, lng)
+
+
 @router.get("/products/search", response_model=SearchResponse)
 def product_search(
     q: str = Query(min_length=2, max_length=200),
@@ -69,8 +109,9 @@ def product_search(
 ):
     """Live Google Shopping results from physical stores, grouped by product.
 
-    1 credit unless cached, plus up to SERPAPI_MAX_STORE_LOOKUPS Google Maps
-    lookups (cached 30 days) to confirm stores, the same check the comparison uses.
+    1 credit unless saved in the last 6 hours, plus up to SERPAPI_MAX_EXTRA_SEARCHES
+    follow-up searches when few nearby stores have it. Stores are confirmed with the
+    Google Places nearby-store roster, the same check the comparison uses.
     """
     api_key = _require_api_key()
     settings = get_settings()
@@ -84,6 +125,7 @@ def product_search(
             lng,
             api_key,
             max_store_lookups=settings.max_store_lookups,
+            max_extra_searches=settings.max_extra_searches,
         )
     except SerpApiError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
@@ -105,6 +147,7 @@ def compare(request: CompareRequest):
             api_key,
             sort_by=request.sortBy,
             max_store_lookups=settings.max_store_lookups,
+            max_extra_searches=settings.max_extra_searches,
         )
     except SerpApiError as error:
         raise HTTPException(status_code=502, detail=str(error)) from None
@@ -114,7 +157,9 @@ def compare(request: CompareRequest):
 def start_store_check(request: StoreCheckRequest):
     """Check one store's own website for the list (Browser Use, a few minutes, costs credits).
 
-    Runs in the background: poll GET /api/store-checks/{id}, then fetch /api/compare
+    Items that branch was checked for in the last 6 hours are reused, not searched
+    again; when that covers the whole list the job comes back already done. Otherwise
+    it runs in the background: poll GET /api/store-checks/{id}, then fetch /api/compare
     again, which uses the website's price and stock for that store for 6 hours.
     """
     if not store_checks.is_configured():

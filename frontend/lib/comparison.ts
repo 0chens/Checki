@@ -40,6 +40,8 @@ export function useComparison(location: SavedLocation, items: ListItem[], active
 
   const requestKey = JSON.stringify([
     location.canonicalName,
+    location.lat, // stores and distances are measured from the exact point
+    location.lng,
     items.map((item) => [item.id, item.quantity, item.anyBrand]),
   ]);
 

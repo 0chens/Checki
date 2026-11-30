@@ -27,10 +27,14 @@ export type Product = {
 };
 
 export type SearchResponse = {
-  query: string;
+  query: string; // the search as sent, in one spelling ("1/2 Gal" -> "half gallon")
   location: string;
   fetchedAt: number;
   products: Product[];
+  /** Few nearby stores had it, so the search was also run with Google's "Nearby" filter... */
+  nearbySearch: boolean;
+  /** ...and/or these other phrasings of it. */
+  alsoSearched: string[];
 };
 
 export type Place = {
@@ -91,6 +95,7 @@ export type WebsiteCheck = {
   notes: string | null;
   outOfStock: string[]; // item ids out of stock at this branch
   notFound: string[]; // item ids the site's search didn't confirm (Google Shopping's data is kept)
+  notChecked: string[]; // item ids not checked on the site in the last 6 hours
 };
 
 /** A brick-and-mortar store (grocery, convenience, pharmacy, big-box). */
@@ -101,11 +106,23 @@ export type StoreResult = {
   driveMinutes: number | null;
   distanceSource: "google_shopping" | "google_maps" | null;
   address: string | null;
+  website: string | null; // the branch's website, from Google Places
+  placeId: string | null;
   itemsFound: number;
   itemsTotal: number;
   missing: string[];
   lines: StoreLine[];
   websiteCheck: WebsiteCheck | null;
+};
+
+/** A grocery store near you (Google Places) that Google Shopping has no prices from for this list. */
+export type OtherStore = {
+  name: string;
+  address: string | null;
+  distance: number | null;
+  website: string | null;
+  placeId: string;
+  websiteCheck: WebsiteCheck | null; // checked in the last 6 hours, but nothing in stock was found
 };
 
 export type CompareResponse = {
@@ -114,6 +131,7 @@ export type CompareResponse = {
   fetchedAt: number;
   warnings: string[];
   stores: StoreResult[];
+  otherStores: OtherStore[];
 };
 
 const UNREACHABLE =
@@ -157,6 +175,18 @@ export function searchLocations(query: string, signal?: AbortSignal) {
   return request<Place[]>(`/api/locations?${params}`, { signal });
 }
 
+/** A typed street address as a location: its exact point, shopping from its ZIP code. */
+export function locationFromAddress(address: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ q: address });
+  return request<SavedLocation>(`/api/locations/address?${params}`, { signal });
+}
+
+/** The browser's current position as a location: that exact point, shopping from its ZIP code. */
+export function locationHere(point: Coordinates, signal?: AbortSignal) {
+  const params = new URLSearchParams({ lat: String(point.lat), lng: String(point.lng) });
+  return request<SavedLocation>(`/api/locations/here?${params}`, { signal });
+}
+
 function compareItems(items: ListItem[]) {
   return items.map(({ id, query, title, quantity, price, anyBrand }) => ({ id, query, title, quantity, price, anyBrand }));
 }
@@ -175,7 +205,12 @@ export function compareList(location: SavedLocation, items: ListItem[], signal?:
   });
 }
 
-export type Health = { ok: boolean; serpapiConfigured: boolean; storeChecksConfigured: boolean };
+export type Health = {
+  ok: boolean;
+  serpapiConfigured: boolean;
+  placesConfigured: boolean;
+  storeChecksConfigured: boolean;
+};
 
 export function getHealth(signal?: AbortSignal) {
   return request<Health>("/api/health", { signal });
@@ -190,10 +225,18 @@ export type StoreCheckJob = {
   error: string | null;
   startedAt: number;
   finishedAt: number | null;
+  reusedItems: number; // items whose check from the last 6 hours was reused
+  checkingItems: number; // items the website is being searched for
 };
 
-/** Start checking a compared store's website for the list. Takes a few minutes and costs Browser Use credits. */
-export function startStoreCheck(store: StoreResult, items: ListItem[], center: Coordinates) {
+/** A store a website check can run on: a compared store, or a nearby one without prices. */
+export type CheckableStore = { name: string; address: string | null };
+
+/**
+ * Start checking a store's website for the list. Items checked there in the last 6 hours are reused
+ * (the job can come back already done); the rest take a few minutes and cost Browser Use credits.
+ */
+export function startStoreCheck(store: CheckableStore, items: ListItem[], center: Coordinates) {
   return request<StoreCheckJob>("/api/store-checks", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

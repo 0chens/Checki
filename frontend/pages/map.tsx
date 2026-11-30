@@ -150,15 +150,16 @@ function StoreMap({ location, comparison, filters }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Picking a new city in the header moves the map there until its stores load.
-  const shownLocation = useRef(location.canonicalName);
+  // Picking a new location in the header moves the map there until its stores load.
+  const locationKey = `${location.canonicalName}|${center.lat}|${center.lng}`;
+  const shownLocation = useRef(locationKey);
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || shownLocation.current === location.canonicalName) return;
-    shownLocation.current = location.canonicalName;
+    if (!map || shownLocation.current === locationKey) return;
+    shownLocation.current = locationKey;
     map.jumpTo({ center: [center.lng, center.lat], zoom: 13 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.canonicalName]);
+  }, [locationKey]);
 
   // Find the compared stores' branches whenever the compared stores change.
   const lookupKey = JSON.stringify([center, stores.map((store) => [store.name, store.address])]);

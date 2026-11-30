@@ -1,10 +1,11 @@
 // Checks of a store's own website (Browser Use) for the current list, started from the
 // compare page one store at a time: each takes a few minutes and costs Browser Use
-// credits. When a check finishes, the comparison is fetched again, and for 6 hours it
-// uses that store's website prices and stock.
+// credits. Items that branch was checked for in the last 6 hours (by anyone) are reused,
+// so only the rest are searched. When a check finishes, the comparison is fetched again,
+// and for 6 hours it uses that store's website prices and stock.
 
 import { useEffect, useRef, useState } from "react";
-import { getHealth, getStoreCheck, type ListItem, type SavedLocation, startStoreCheck, type StoreResult } from "./api";
+import { type CheckableStore, getHealth, getStoreCheck, type ListItem, type SavedLocation, startStoreCheck } from "./api";
 
 export type StoreCheckState =
   | { status: "starting" }
@@ -31,7 +32,7 @@ export function useStoreChecks(location: SavedLocation, items: ListItem[], onFin
   // Checks belong to one location.
   useEffect(() => {
     setChecks({});
-  }, [location.canonicalName]);
+  }, [location.canonicalName, location.lat, location.lng]);
 
   const running = Object.entries(checks).flatMap(([storeName, check]) =>
     check.status === "running" ? [[storeName, check.jobId] as const] : [],
@@ -76,20 +77,21 @@ export function useStoreChecks(location: SavedLocation, items: ListItem[], onFin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runningKey]);
 
-  function start(store: StoreResult) {
+  function start(store: CheckableStore) {
     const { lat, lng } = location;
     if (lat == null || lng == null) return;
     setChecks((previous) => ({ ...previous, [store.name]: { status: "starting" } }));
     startStoreCheck(store, items, { lat, lng })
-      .then((job) =>
-        setChecks((previous) => ({
-          ...previous,
-          [store.name]:
-            job.status === "failed"
-              ? { status: "failed", error: job.error ?? "The store check failed." }
-              : { status: "running", jobId: job.id, site: job.site },
-        })),
-      )
+      .then((job) => {
+        setChecks((previous) => {
+          const next = { ...previous };
+          if (job.status === "failed") next[store.name] = { status: "failed", error: job.error ?? "The store check failed." };
+          else if (job.status === "running") next[store.name] = { status: "running", jobId: job.id, site: job.site };
+          else delete next[store.name]; // every item was checked in the last 6 hours: nothing to search
+          return next;
+        });
+        if (job.status === "done") finished.current();
+      })
       .catch((error: Error) =>
         setChecks((previous) => ({ ...previous, [store.name]: { status: "failed", error: error.message } })),
       );

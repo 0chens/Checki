@@ -93,6 +93,14 @@ export default function GroceryListPage({
               </p>
               <span className="list-badge">Updated {timeAgo(data.fetchedAt)}</span>
             </div>
+            {(data.nearbySearch || data.alsoSearched.length > 0) && (
+              <p className="hint">
+                Few nearby stores had “{data.query}”, so Checki also searched
+                {data.nearbySearch && " nearby stores only"}
+                {data.nearbySearch && data.alsoSearched.length > 0 && " and"}
+                {data.alsoSearched.length > 0 && ` for ${data.alsoSearched.map((text) => `“${text}”`).join(" and ")}`}.
+              </p>
+            )}
             {data.products.length === 0 && (
               <p className="empty">
                 No stores near {location.label} carry this. Try fewer or different words.

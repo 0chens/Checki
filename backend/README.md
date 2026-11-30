@@ -1,7 +1,7 @@
 # Backend
 
-FastAPI app that serves live grocery data from SerpApi (Google Shopping) to the
-frontend.
+FastAPI app that serves live grocery data from SerpApi (Google Shopping) and the
+nearby grocery stores from Google Places to the frontend.
 
 ## Run it
 
@@ -16,7 +16,7 @@ Put your keys in a `.env` file at the repo root (it is gitignored):
 
 ```
 SERPAPI_API_KEY=your-key-here
-# Store map: one Google key with Places API (New) and Routes API enabled
+# Nearby grocery stores and the store map: one Google key with Places API (New) and Routes API enabled
 GOOGLE_PLACES_API_KEY=your-google-key
 GOOGLE_DISTANCE_MATRIX_API_KEY=your-google-key
 ```
@@ -24,7 +24,7 @@ GOOGLE_DISTANCE_MATRIX_API_KEY=your-google-key
 Then start the API on port 8000:
 
 ```bash
-.venv/Scripts/python -m uvicorn backend.app.main:app --reload --reload-dir backend --reload-dir store_adapters --reload-dir integrations --timeout-graceful-shutdown 2 --port 8000
+.venv/Scripts/python -m uvicorn backend.app.main:app --reload --reload-dir backend --reload-dir store_adapters --reload-dir integrations --reload-dir storage --timeout-graceful-shutdown 2 --port 8000
 ```
 
 The frontend dev server proxies `/api` to it (see `frontend/vite.config.mts`).
@@ -32,86 +32,161 @@ Interactive docs: http://127.0.0.1:8000/docs
 
 ## Endpoints
 
-| Method | Path | What it does | SerpApi cost |
+| Method | Path | What it does | Cost |
 | --- | --- | --- | --- |
-| GET | `/api/health` | Are the keys configured (SerpApi, store website checks)? | free |
-| GET | `/api/locations?q=` | Location autocomplete | free |
-| GET | `/api/products/search?q=&location=&lat=&lng=` | Google Shopping results from nearby physical stores, grouped by product (same store rules as `/api/compare`) | 1 search unless cached; up to `SERPAPI_MAX_STORE_LOOKUPS` Google Maps lookups to confirm stores |
-| POST | `/api/compare` | Price the whole list at every nearby physical store | reuses cached searches; up to `SERPAPI_MAX_STORE_LOOKUPS` Google Maps lookups to confirm stores |
-| POST | `/api/stores/locate` | The compared stores' branches with phone and hours (Google Places Text Search), so the map shows the compare page's stores | none; one Google Places search per store |
-| POST | `/api/travel` | Travel time and distance from `origin` to each store (Google Routes API) | none; uses Google Maps Platform usage |
-| POST | `/api/store-checks` | Check one compared store's own website for the list, in the background (see below) | none; a Browser Use agent and cloud browser for a few minutes, Claude for similar phrasings, one Google Places search |
+| GET | `/api/health` | Are the keys configured (SerpApi, Google Places, store website checks)? | free |
+| GET | `/api/usage?days=30` | Requests to each paid service: how many went out live and how many the database answered | free |
+| GET | `/api/locations?q=` | Location autocomplete (cities, ZIP codes) | free |
+| GET | `/api/locations/address?q=` | A typed street address: its exact point, shopping from its ZIP code | one Google Places search, not saved |
+| GET | `/api/locations/here?lat=&lng=` | The browser's current position: that point, shopping from its ZIP code (Geocoding API if enabled on the key, else the nearest grocery store's ZIP) | Google Places / Geocoding, not saved |
+| GET | `/api/products/search?q=&location=&lat=&lng=` | Google Shopping results from nearby physical stores, grouped by product (same store rules as `/api/compare`) | 1 SerpApi search unless saved, plus up to `SERPAPI_MAX_EXTRA_SEARCHES` follow-ups when few nearby stores have it; Google Places for the nearby stores (saved for a day) |
+| POST | `/api/compare` | Price the whole list at every nearby physical store, plus the nearby grocery stores Google Shopping has no prices from | reuses the searches' saved answers; Google Places as above |
+| POST | `/api/stores/locate` | The compared stores' branches with phone and hours (Google Places Text Search), so the map shows the compare page's stores | one live Google Places search per store (opening hours must be current) |
+| POST | `/api/travel` | Travel time and distance from `origin` to each store (Google Routes API) | Google Maps Platform usage |
+| POST | `/api/store-checks` | Check one store's own website for the list, in the background (see below) | a Browser Use agent and cloud browser for a few minutes, only for items not checked there in the last 6 hours |
 | GET | `/api/store-checks/{id}` | Is that check running, done or failed? | free |
+
+## Where the stores come from
+
+Store discovery and prices are separate (`app/services/store_roster.py`):
+
+- **Nearby grocery stores** come from Google Places by location: the 20 nearest
+  grocery stores within 8 km and the 20 most popular within 16 km, one entry per
+  chain with its nearest branch (`integrations/google_places`). This finds
+  stores Google Shopping never lists, because they send Google no prices
+  (Market Basket, Trader Joe's, Wegmans, Star Market, Roche Bros...).
+- **Prices** come from Google Shopping. A seller counts as a store when it
+  passes the physical-store rules below; the roster confirms it for free.
+
+Roster stores without Google Shopping prices are listed under "Other grocery
+stores near you" on the compare page, where their own website can be checked.
+
+The location can be a city, a ZIP code, a street address or the browser's
+current position (`app/services/user_location.py`). Stores and distances are
+measured from its exact point; Google Shopping searches from its ZIP code, the
+finest location Shopping offers. A store's distance is to the branch shown on
+its card, not Google Shopping's "Nearby, 2 mi".
+
+## How a search works
+
+`app/services/catalog.py`:
+
+1. The search gets one spelling first (`store_adapters/matching/grocery_terms.py`):
+   "2 Percent Milk 1/2 Gal" is sent as "2% milk half gallon", so searches that
+   mean the same thing share one saved answer.
+2. Google Shopping is searched (1 credit unless saved in the last 6 hours).
+3. If fewer than 3 nearby stores have listings, follow-up searches run, each only
+   while that's still true, at most `SERPAPI_MAX_EXTRA_SEARCHES` (default 2):
+   - the same search with Google's "Nearby" filter, which returns only listings
+     in stock at stores near the location (for "milk" in Boston it found Stop &
+     Shop, Walmart, 7-Eleven and ShopRite instead of only Stop & Shop);
+   - another phrasing: the grocery dictionary's ("bananas" -> "banana", "2% milk"
+     -> "reduced fat milk", "half gallon" -> "64 oz"), or Claude's when the
+     dictionary has none (`query_variants.py`, saved for a year).
+4. Listings from stores that aren't physical stores are dropped (below), and the
+   rest are grouped by product.
+
 ## How a comparison works
 
-1. Each list item remembers the search it came from. The comparison reuses that
-   cached search, so pricing the list usually costs nothing.
+1. Each list item remembers the search it came from. The comparison gathers it
+   the same way, from the same saved answers, so pricing the list usually costs
+   nothing.
 2. For each store, the listing whose title best matches the picked product is
    chosen (`store_adapters/matching/product_match.py`). Items marked "any brand"
    take the store's cheapest listing that matches the search words instead.
+   Titles are compared after the grocery dictionary gives sizes, synonyms and
+   plurals one spelling ("Half Gal" = "64 fl oz", "fat free" = "skim", "eggs" =
+   "egg"); a listing in a different size ("18 ct" for a dozen) doesn't match.
    Listings over 3x the picked price (cases, multipacks) are ignored.
 3. Only brick-and-mortar stores are compared: grocery, convenience, pharmacy
    and big-box stores (`app/services/physical_stores.py`). A seller counts when
    Google tags its listings with local inventory ("Nearby, 2 mi") and it isn't a
    delivery app (Instacart, DoorDash, Gopuff...) or marketplace seller
    ("Walmart - Some Seller"). Sellers tagged only "Also nearby" (no distance) or
-   named like a website must also be found as a shop on Google Maps; the lookup
-   gives their distance and address.
-4. Distance comes from the "Nearby, 2 mi" tag or that Maps lookup
+   named like a website must also have a branch near the user: in the nearby
+   roster (free), else a Google Places lookup by name within 15 miles. Without a
+   Google Places key, a SerpApi Google Maps lookup is used instead (1 credit
+   each, at most `SERPAPI_MAX_STORE_LOOKUPS`).
+4. Distance comes from the "Nearby, 2 mi" tag or the branch found
    (`integrations/distance_matrix/estimate.py` turns it into a drive-time estimate).
-5. If a store's own website was checked in the last 6 hours (see below), its
-   results replace Google Shopping's for that store: each item's best in-stock
-   match on the website (same matching rules) sets the price, and an item whose
-   matches are all out of stock at that branch counts as missing. Items the
-   website search didn't find keep their Google Shopping listing.
+5. If a store's branch was checked on its own website in the last 6 hours (see
+   below), those results replace Google Shopping's for that store: each item's
+   best in-stock match on the website (same matching rules) sets the price, and
+   an item whose matches are all out of stock at that branch counts as missing.
+   Items the website search didn't find keep their Google Shopping listing. A
+   roster store with no Google Shopping prices joins the ranking this way.
 6. `app/services/inventory.py` `compare_stores` totals and ranks the stores.
 
 ## Credits and caching
 
-The free SerpApi plan has 250 searches a month. Responses are cached under
-`data/cache/serpapi/` (gitignored): shopping results for 6 hours, store
-locations and place names for 30 days. Delete that folder to force fresh data.
+Everything Checki fetches from a paid service is saved in a SQLite database,
+`data/cache/checki.db` (gitignored, `storage/__init__.py`), with the time it was
+fetched. A repeat request inside that answer's time to live reuses it:
+
+| Saved answer | Time to live |
+| --- | --- |
+| Google Shopping search (SerpApi) | 6 hours |
+| SerpApi Google Maps lookup, locations | 30 days |
+| Google Places nearby stores and branch lookups | `PLACES_CACHE_HOURS` (24) |
+| Store website check, per branch (Google Places ID) and item | 6 hours |
+| Claude's phrasings of a search | 1 year |
+
+Nearby users share answers: locations are rounded to about 1 km, and a store
+check is saved per branch, so milk checked at one Target is reused by anyone
+whose comparison includes that Target, whatever else is on their list. Google's
+terms let apps keep place IDs indefinitely but limit caching other Places
+content, so keep `PLACES_CACHE_HOURS` short. The store map asks Google Places
+live because it shows whether each store is open now.
+
+`GET /api/usage` shows how many requests each service answered live and how many
+came from the database. The free SerpApi plan has 250 searches a month. Delete
+`data/cache/checki.db` to force fresh data. The JSON files under
+`data/cache/serpapi/` from before the database existed were imported into it the
+first time it opened; they can be deleted.
 
 Quick command-line check of the search: `python -m store_adapters.retailer_apis.serpapi_testing`
 
 ## Store website checks
 
-A store check searches one compared store's own website with a
+A store check searches one store's own website with a
 [Browser Use](https://browser-use.com) agent, to get that branch's price and
-stock instead of Google Shopping's "Nearby" tag. The compare page shows a
-"Check price and stock on the store's website" button on each store card when
+stock instead of Google Shopping's "Nearby" tag. The compare page shows a check
+button on each store card, and on each nearby store without prices, when
 `BROWSER_USE_API_KEY` and `GOOGLE_PLACES_API_KEY` are set (`ANTHROPIC_API_KEY`
-is optional; without it, items are searched with the list's own words only).
-Each check takes a few minutes and costs Browser Use credits, mostly for cloud
-browser and proxy time, so checks only run when someone clicks.
+is optional). Each check takes a few minutes and costs Browser Use credits,
+mostly for cloud browser and proxy time, so checks only run when someone clicks,
+and only for what isn't saved yet.
 
-`app/services/store_checks.py` runs a check in a background thread:
+`app/services/store_checks.py`:
 
-1. Google Places finds the store's branch near the user, with its website and
-   address (`store_map.locate_branch`, the store map's lookup).
-2. Claude writes up to 3 similar phrasings per item (`query_variants.py`). The
-   site is searched for the picked product, or the search words for "any brand"
-   items.
-3. One agent sets the website to that branch and searches each item, the list's
+1. The store's branch near the user, with its website and address: its roster
+   entry, else a Google Places lookup (`store_roster.find_branch`).
+2. Items that branch was checked for in the last 6 hours are reused. If that's
+   the whole list, the check is done at once and no browser opens; otherwise
+   only the remaining items are searched, in a background thread.
+3. Phrasings per item: up to 3 from the grocery dictionary, or Claude's when the
+   dictionary has none (`query_variants.py`). The site is searched for the
+   picked product, or the search words for "any brand" items.
+4. One agent sets the website to that branch and searches each item, the list's
    own words first (`store_search.py`).
-4. The results are saved for 6 hours under `data/cache/store_checks/`, and
-   `/api/compare` uses them for that store (step 5 of "How a comparison works").
+5. The results are saved per branch and item for 6 hours, and `/api/compare`
+   uses them for that store (step 5 of "How a comparison works").
 
 Check status lives in memory, so restarting the server forgets running checks.
 
 ### Command-line test
 
 `store_adapters/browser_agent/browser_use_testing.py` runs the same agent on any
-store websites without the app. Add `BROWSER_USE_API_KEY` and
-`ANTHROPIC_API_KEY` to `.env`, then from the repo root:
+store websites without the app. Add `BROWSER_USE_API_KEY` (and optionally
+`ANTHROPIC_API_KEY`) to `.env`, then from the repo root:
 
 ```bash
 .venv/Scripts/python -m store_adapters.browser_agent.browser_use_testing --zip 12345 --site target.com --site stopandshop.com "2% milk half gallon" "large eggs dozen"
 ```
 
-1. Claude writes up to 3 similar phrasings per item ("2% milk half gallon" ->
-   "reduced fat milk half gallon", ...), cached 30 days under
-   `data/cache/query_variants/` (`query_variants.py`).
+1. Each item gets up to 3 similar phrasings ("2% milk half gallon" -> "2% reduced
+   fat milk half gallon", "2% milk 64 oz", ...): the grocery dictionary's, or
+   Claude's when it has none, saved in the database (`query_variants.py`).
 2. One agent per store sets the site to the store nearest the ZIP code, then
    searches each item with the user's words first, trying the next phrasing
    only when the results don't show the item (`store_search.py`).

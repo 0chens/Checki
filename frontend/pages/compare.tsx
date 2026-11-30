@@ -1,4 +1,5 @@
-import type { ListItem, SavedLocation, StoreLine, StoreResult } from "../lib/api";
+import { useState } from "react";
+import type { ListItem, OtherStore, SavedLocation, StoreLine, StoreResult } from "../lib/api";
 import {
   arrangeStores,
   type CompareFilters,
@@ -21,6 +22,9 @@ type Props = {
   storeChecks: StoreChecks;
 };
 
+// Nearby stores without prices shown before "Show more" (nearest first).
+const OTHER_STORES_SHOWN = 8;
+
 const STOCK_LABELS: Record<NonNullable<StoreLine["stock"]>, string> = {
   in_stock: "In stock",
   low_stock: "Low stock",
@@ -37,6 +41,7 @@ export default function ComparePage({
   storeChecks,
 }: Props) {
   const { maxPrice, maxDistance, sortOrder, fullListOnly } = filters;
+  const [showAllOthers, setShowAllOthers] = useState(false);
   const update = (changes: Partial<CompareFilters>) => onFiltersChange({ ...filters, ...changes });
   const setMaxPrice = (value: number | null) => update({ maxPrice: value });
   const setMaxDistance = (value: number) => update({ maxDistance: value });
@@ -64,6 +69,11 @@ export default function ComparePage({
 
   const itemTitles = new Map(items.map((item) => [item.id, item.title]));
   const anyBrandOff = items.some((item) => !item.anyBrand);
+  // Nearby stores Google Shopping has no prices from, within the distance filter.
+  const otherStores = (data?.otherStores ?? []).filter(
+    (store) => anyDistance || store.distance === null || store.distance <= maxDistance,
+  );
+  const shownOthers = showAllOthers ? otherStores : otherStores.slice(0, OTHER_STORES_SHOWN);
   const card = (store: StoreResult, badges: string[]) => (
     <StoreCard
       key={store.name}
@@ -201,15 +211,42 @@ export default function ComparePage({
                   : "No stores match these filters. Try increasing your budget or distance."}
               </p>
             )}
+
+            {otherStores.length > 0 && (
+              <>
+                <h3 className="group-title">Other grocery stores near you</h3>
+                <p className="hint other-hint">
+                  Google Shopping has no prices from these stores for your list.
+                  {storeChecks.available && " Check a store's website to price your list there."}
+                </p>
+                <ul className="other-stores">
+                  {shownOthers.map((store) => (
+                    <OtherStoreRow
+                      key={store.placeId}
+                      store={store}
+                      check={storeChecks.checks[store.name]}
+                      canCheck={storeChecks.available && store.website !== null}
+                      onCheck={() => storeChecks.start(store)}
+                    />
+                  ))}
+                </ul>
+                {otherStores.length > shownOthers.length && (
+                  <button type="button" className="show-more" onClick={() => setShowAllOthers(true)}>
+                    Show {otherStores.length - shownOthers.length} more nearby stores
+                  </button>
+                )}
+              </>
+            )}
           </div>
         )}
 
         <footer>
           Live prices from Google Shopping via SerpApi{data ? `, updated ${timeAgo(data.fetchedAt)}` : ""}.
           Only stores you can walk into are shown: grocery, convenience, pharmacy and big-box stores.
-          Online-only sellers and delivery apps are left out.
+          Online-only sellers and delivery apps are left out. Nearby grocery stores come from Google Maps,
+          including ones Google Shopping has no prices for.
           Distances come from Google's “nearby” listings or Google Maps, and drive times are estimates.
-          Products are matched by name, so double-check items marked “similar”.
+          Products are matched by name and size, so double-check items marked “similar”.
           A store checked on its own website shows that branch's price and stock for 6 hours.
           The <a href="#/map">store map</a> shows these same stores.
         </footer>
@@ -319,6 +356,8 @@ function WebsiteCheckRow({
   const busy = check?.status === "starting" || check?.status === "running";
   if (!checked && !busy && !canCheck && check?.status !== "failed") return null;
 
+  // Items checked in the last 6 hours are reused, so only the rest can be checked.
+  const unchecked = checked ? checked.notChecked.length : store.itemsTotal;
   const site = check?.status === "running" && check.site ? check.site : "the store's website";
   return (
     <div className="site-check">
@@ -331,9 +370,12 @@ function WebsiteCheckRow({
       {busy ? (
         <p role="status">Checking {site} for your list… this takes a few minutes.</p>
       ) : (
-        canCheck && (
+        canCheck &&
+        unchecked > 0 && (
           <button type="button" onClick={onCheck}>
-            {checked ? "Check the website again" : "Check price and stock on the store's website"}
+            {checked
+              ? `Check ${unchecked} more ${unchecked === 1 ? "item" : "items"} on ${checked.site}`
+              : "Check price and stock on the store's website"}
           </button>
         )
       )}
@@ -343,5 +385,53 @@ function WebsiteCheckRow({
         </p>
       )}
     </div>
+  );
+}
+
+/** A nearby grocery store with no Google Shopping prices; checking its website prices the list there. */
+function OtherStoreRow({
+  store,
+  check,
+  canCheck,
+  onCheck,
+}: {
+  store: OtherStore;
+  check: StoreCheckState | undefined;
+  canCheck: boolean;
+  onCheck: () => void;
+}) {
+  const busy = check?.status === "starting" || check?.status === "running";
+  const site = check?.status === "running" && check.site ? check.site : "its website";
+  // Checked in the last 6 hours without finding anything in stock: only unchecked items are worth a new check.
+  const checked = store.websiteCheck;
+  const unchecked = checked?.notChecked.length;
+  return (
+    <li className="other-store">
+      <div>
+        <strong>{store.name}</strong>
+        {store.distance !== null && <span> · {store.distance} mi</span>}
+        {store.address && <p className="address">{store.address}</p>}
+        {checked && (
+          <p className="address">
+            Checked on {checked.site} {timeAgo(checked.checkedAt)}: nothing on your list was in stock there.
+          </p>
+        )}
+        {check?.status === "failed" && (
+          <p className="missing" role="alert">
+            {check.error}
+          </p>
+        )}
+      </div>
+      {busy ? (
+        <p role="status" className="other-status">Checking {site}… a few minutes</p>
+      ) : (
+        canCheck &&
+        unchecked !== 0 && (
+          <button type="button" onClick={onCheck}>
+            {unchecked ? `Check ${unchecked} more ${unchecked === 1 ? "item" : "items"}` : "Check its website"}
+          </button>
+        )
+      )}
+    </li>
   );
 }

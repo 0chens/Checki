@@ -73,13 +73,15 @@ export default function Checki() {
     [location, setRecentSearches],
   );
 
-  // Results are location-specific: refresh the current search when the location changes.
-  const searchedLocation = useRef(location.canonicalName);
+  // Results are location-specific: refresh the current search when the location changes
+  // (two addresses can share a Google Shopping location but have different nearby stores).
+  const locationKey = `${location.canonicalName}|${location.lat}|${location.lng}`;
+  const searchedLocation = useRef(locationKey);
   useEffect(() => {
-    if (searchedLocation.current === location.canonicalName) return;
-    searchedLocation.current = location.canonicalName;
+    if (searchedLocation.current === locationKey) return;
+    searchedLocation.current = locationKey;
     if (search.query) runSearch(search.query);
-  }, [location.canonicalName, runSearch, search.query]);
+  }, [locationKey, runSearch, search.query]);
 
   function toggleProduct(product: Product, query: string) {
     setItems((current) =>

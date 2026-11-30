@@ -16,7 +16,10 @@ load_dotenv(REPO_ROOT / ".env")
 class Settings:
     serpapi_api_key: str
     # Google Maps lookups cost one credit each, so cap them per comparison.
+    # (Only used without a Google Places key; see services/physical_stores.py.)
     max_store_lookups: int
+    # Follow-up Google Shopping searches when few nearby stores have an item.
+    max_extra_searches: int
     default_location: str
     default_lat: float
     default_lng: float
@@ -28,6 +31,7 @@ def get_settings() -> Settings:
     return Settings(
         serpapi_api_key=os.getenv("SERPAPI_API_KEY", "").strip(),
         max_store_lookups=int(os.getenv("SERPAPI_MAX_STORE_LOOKUPS", "4")),
+        max_extra_searches=int(os.getenv("SERPAPI_MAX_EXTRA_SEARCHES", "2")),
         default_location="Boston,Massachusetts,United States",
         default_lat=42.3600825,
         default_lng=-71.0588801,

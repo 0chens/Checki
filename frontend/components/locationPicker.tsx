@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { type Place, type SavedLocation, searchLocations } from "../lib/api";
+import { locationFromAddress, locationHere, type Place, type SavedLocation, searchLocations } from "../lib/api";
 import { placeLabel } from "../lib/utils";
 
 type Props = {
@@ -7,16 +7,22 @@ type Props = {
   onChange: (location: SavedLocation) => void;
 };
 
+// "100 Cambridge St", "12B Main Street": a house number, then a street.
+const STREET_ADDRESS = /^\d+[a-z]?\s+[a-z]/i;
+
 export default function LocationPicker({ location, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [places, setPlaces] = useState<Place[]>([]);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
+  // Looking up the current position or a typed address.
+  const [lookup, setLookup] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const wrapper = useRef<HTMLDivElement>(null);
+  const typedAddress = STREET_ADDRESS.test(query.trim());
 
   // Autocomplete (SerpApi Locations API: free, no search credits).
   useEffect(() => {
-    if (!open || query.trim().length < 2) {
+    if (!open || query.trim().length < 2 || typedAddress) {
       setPlaces([]);
       return;
     }
@@ -37,7 +43,7 @@ export default function LocationPicker({ location, onChange }: Props) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [open, query]);
+  }, [open, query, typedAddress]);
 
   useEffect(() => {
     if (!open) return;
@@ -48,15 +54,52 @@ export default function LocationPicker({ location, onChange }: Props) {
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
 
+  function done(next: SavedLocation) {
+    onChange(next);
+    setOpen(false);
+    setQuery("");
+    setLookup({ busy: false, error: null });
+  }
+
   function choose(place: Place) {
-    onChange({
+    done({
       canonicalName: place.canonicalName,
       label: placeLabel(place.canonicalName),
       lat: place.lat,
       lng: place.lng,
     });
-    setOpen(false);
-    setQuery("");
+  }
+
+  function fail(error: string) {
+    setLookup({ busy: false, error });
+  }
+
+  function useAddress() {
+    setLookup({ busy: true, error: null });
+    locationFromAddress(query.trim())
+      .then(done)
+      .catch((error: Error) => fail(error.message));
+  }
+
+  function useCurrentLocation() {
+    if (!navigator.geolocation) {
+      fail("This browser can't share your location. Type your address instead.");
+      return;
+    }
+    setLookup({ busy: true, error: null });
+    navigator.geolocation.getCurrentPosition(
+      (position) =>
+        locationHere({ lat: position.coords.latitude, lng: position.coords.longitude })
+          .then(done)
+          .catch((error: Error) => fail(error.message)),
+      (error) =>
+        fail(
+          error.code === error.PERMISSION_DENIED
+            ? "Location access is off. Allow it for this site, or type your address."
+            : "Couldn't get your location. Try again, or type your address.",
+        ),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
   }
 
   return (
@@ -77,32 +120,55 @@ export default function LocationPicker({ location, onChange }: Props) {
           aria-label="Change location"
           onKeyDown={(event) => event.key === "Escape" && setOpen(false)}
         >
-          <label htmlFor="location-search">Shop near</label>
+          <button type="button" className="current-location" disabled={lookup.busy} onClick={useCurrentLocation}>
+            ⌖ Use my current location
+          </button>
+          <label htmlFor="location-search">Or shop near</label>
           <input
             id="location-search"
             type="search"
             autoFocus
             autoComplete="off"
-            placeholder="City or ZIP code"
+            placeholder="Street address, city or ZIP code"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setLookup((previous) => ({ ...previous, error: null }));
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && typedAddress && !lookup.busy) useAddress();
+            }}
           />
-          {status === "loading" && <p className="popover-note">Searching…</p>}
-          {status === "error" && <p className="popover-note">Couldn't load locations.</p>}
-          {status === "idle" && query.trim().length >= 2 && places.length === 0 && (
-            <p className="popover-note">No US locations match.</p>
-          )}
-          {places.length > 0 && (
+          {lookup.busy && <p className="popover-note" role="status">Finding that location…</p>}
+          {lookup.error && <p className="popover-note error-note" role="alert">{lookup.error}</p>}
+          {typedAddress ? (
             <ul className="location-options">
-              {places.map((place) => (
-                <li key={place.canonicalName}>
-                  <button type="button" onClick={() => choose(place)}>
-                    {placeLabel(place.canonicalName)}
-                    {place.targetType && <span>{place.targetType}</span>}
-                  </button>
-                </li>
-              ))}
+              <li>
+                <button type="button" disabled={lookup.busy} onClick={useAddress}>
+                  Shop near “{query.trim()}”<span>Address</span>
+                </button>
+              </li>
             </ul>
+          ) : (
+            <>
+              {status === "loading" && <p className="popover-note">Searching…</p>}
+              {status === "error" && <p className="popover-note">Couldn't load locations.</p>}
+              {status === "idle" && query.trim().length >= 2 && places.length === 0 && (
+                <p className="popover-note">No US locations match.</p>
+              )}
+              {places.length > 0 && (
+                <ul className="location-options">
+                  {places.map((place) => (
+                    <li key={place.canonicalName}>
+                      <button type="button" onClick={() => choose(place)}>
+                        {placeLabel(place.canonicalName)}
+                        {place.targetType && <span>{place.targetType}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           )}
         </div>
       )}

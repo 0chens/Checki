@@ -1,26 +1,37 @@
 """Compare a whole grocery list across nearby brick-and-mortar stores.
 
 For each list item we reuse the shopping search the user ran when adding it
-(cached, so no extra credits), pick each store's closest-matching listing, then
+(saved, so no extra credits), pick each store's closest-matching listing, then
 hand the per-store inventories to ``compare_stores`` for totals and ranking.
 Only physical stores are compared (see ``physical_stores``): online-only
 sellers, delivery apps and marketplace sellers are left out.
 
+The stores come from two places: the Google Shopping sellers that pass the
+physical-store rules, and the nearby-store roster from Google Places
+(``store_roster``), which also confirms those sellers for free. Roster stores
+Google Shopping has no prices for are returned as ``otherStores``.
+
 A store whose own website was checked (``store_checks``) uses that branch's
-price and stock from the website instead, picked with the same matching rules.
+price and stock from the website instead, picked with the same matching rules;
+a checked roster store joins the ranking that way.
 """
 
 from concurrent.futures import ThreadPoolExecutor
 
-from backend.app.services.catalog import fetch_offers
+from backend.app.services import store_checks
+from backend.app.services.catalog import gather_offers
 from backend.app.services.inventory import compare_stores
 from backend.app.services.physical_stores import (
+    attach_branch,
     confirm_stores,
     is_store_candidate,
     needs_confirmation,
+    new_store,
 )
 from backend.app.services.store_checks import item_key, load_check
+from backend.app.services.store_roster import nearby_chains
 from integrations.distance_matrix.estimate import estimate_drive_minutes
+from store_adapters.matching.grocery_terms import normalize_search
 from store_adapters.matching.product_match import match_score, query_coverage
 
 # Below this title similarity a listing is treated as a different product.
@@ -70,28 +81,16 @@ def _is_better(item, candidate, current):
     return (score, -offer["price"]) > (current_score, -current_offer["price"])
 
 
-def _new_store(name):
-    return {
-        "name": name,
-        "nearby": False,
-        "confirmed": False,
-        "distance": None,
-        "distanceSource": None,
-        "address": None,
-        "inventory": {},
-        "websiteCheck": None,
-    }
-
-
 def _apply_website_check(store, check, items):
     """Use the store's own website (a saved store check) for the items it checked:
     the best in-stock match replaces Google Shopping's listing, and an item whose
     matches are all out of stock at that branch stops counting as available."""
-    out_of_stock, not_found, checked_at = [], [], []
+    out_of_stock, not_found, not_checked, checked_at = [], [], [], []
     for item in items:
         entry = check["items"].get(item_key(item))
         if entry is None:
-            continue  # added to the list after the check: keep Google Shopping's data
+            not_checked.append(item.id)  # not checked in the last 6 hours: keep Google Shopping's data
+            continue
         checked_at.append(entry["checkedAt"])
         offers = [
             {
@@ -137,23 +136,24 @@ def _apply_website_check(store, check, items):
         "notes": check.get("notes"),
         "outOfStock": out_of_stock,
         "notFound": not_found,
+        "notChecked": not_checked,
     }
 
 
-def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_lookups=4):
+def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_lookups=4, max_extra_searches=2):
     warnings = []
 
-    queries = sorted({item.query for item in items})
+    queries = sorted({normalize_search(item.query) for item in items})
     with ThreadPoolExecutor(max_workers=min(4, len(queries))) as pool:
-        results = pool.map(lambda query: fetch_offers(query, location, api_key), queries)
+        results = pool.map(lambda query: gather_offers(query, location, api_key, max_extra_searches), queries)
         fetched = dict(zip(queries, results))
 
     stores = {}
 
     # Google only tags local inventory ("Nearby, 2 mi") for physical stores.
-    for offers, _ in fetched.values():
-        for offer in offers:
-            store = stores.setdefault(offer["store"], _new_store(offer["store"]))
+    for found in fetched.values():
+        for offer in found.offers:
+            store = stores.setdefault(offer["store"], new_store(offer["store"]))
             if offer["nearby"]:
                 store["nearby"] = True
             if offer["distance"] is not None and (
@@ -169,9 +169,8 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
 
     matched_anywhere = set()
     for item in items:
-        offers, _ = fetched[item.query]
         best_by_store = {}
-        for candidate in _matching_offers(item, offers):
+        for candidate in _matching_offers(item, fetched[normalize_search(item.query)].offers):
             store_name = candidate[1]["store"]
             if _is_better(item, candidate, best_by_store.get(store_name)):
                 best_by_store[store_name] = candidate
@@ -193,22 +192,58 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
                 "stock": None,
             }
 
+    # The grocery stores near the user, whatever Google Shopping knows about them.
+    chains = nearby_chains(lat, lng, warnings)
+
     stocked = [store for store in candidates.values() if store["inventory"]]
     for store in stocked:
         store["needsConfirmation"] = needs_confirmation(store["name"], store["distance"])
-    confirm_stores(stocked, lat, lng, api_key, max_store_lookups, warnings)
+    confirm_stores(
+        stocked, lat, lng, api_key, max_store_lookups, warnings,
+        chains=chains, resolve_all=store_checks.is_configured(),
+    )
     physical = [store for store in stocked if store["confirmed"] or not store["needsConfirmation"]]
 
+    # Roster stores with no Google Shopping listings: priced only by a website check.
+    claimed = {store["rosterName"] for store in physical if store["rosterName"]}
+    claimed_places = {store["branch"]["placeId"] for store in physical if store["branch"]}
+    roster_only = []
+    for chain in chains:
+        if chain["name"] not in claimed and chain["branch"]["placeId"] not in claimed_places:
+            store = new_store(chain["name"])
+            store["rosterName"] = chain["name"]
+            attach_branch(store, chain["branch"])
+            roster_only.append(store)
+
     # Stores checked on their own website (store_checks): that branch's price and stock.
-    if lat is not None and lng is not None:
-        for store in physical:
-            check = load_check(store["name"], lat, lng)
-            if check:
-                _apply_website_check(store, check, items)
+    for store in physical + roster_only:
+        check = load_check(store["branch"]["placeId"]) if store["branch"] else None
+        if check:
+            _apply_website_check(store, check, items)
+
+    # A roster store joins the ranking once its website shows something in stock; until
+    # then (unchecked, or nothing found) it's listed with the other nearby stores.
+    def in_stock(store):
+        return any(line["availability"] == "in_stock" for line in store["inventory"].values())
+
+    unpriced = [store for store in roster_only if not in_stock(store)]
+    physical += [store for store in roster_only if in_stock(store)]
+    by_name = {store["name"]: store for store in physical}
+    other_stores = [
+        {
+            "name": store["name"],
+            "address": store["address"],
+            "distance": store["distance"],
+            "website": store["branch"]["website"],
+            "placeId": store["branch"]["placeId"],
+            "websiteCheck": store["websiteCheck"],
+        }
+        for store in unpriced
+    ]
 
     def availability_of(availability):
         return {
-            item_id for store in physical for item_id, line in store["inventory"].items()
+            item_id for store in physical + unpriced for item_id, line in store["inventory"].items()
             if line["availability"] == availability
         }
 
@@ -245,10 +280,14 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
         require_all=False,
     )
 
+    def branch_field(name, field):
+        branch = by_name[name]["branch"]
+        return branch[field] if branch else None
+
     return {
         "location": location,
         "itemsTotal": len(items),
-        "fetchedAt": min(fetched_at for _, fetched_at in fetched.values()),
+        "fetchedAt": min(found.fetched_at for found in fetched.values()),
         "warnings": warnings,
         "stores": [
             {
@@ -256,8 +295,10 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
                 "total": round(result["price"], 2),
                 "distance": result["distance"],
                 "driveMinutes": result["driveMinutes"],
-                "distanceSource": stores[result["name"]]["distanceSource"],
-                "address": stores[result["name"]]["address"],
+                "distanceSource": by_name[result["name"]]["distanceSource"],
+                "address": by_name[result["name"]]["address"],
+                "website": branch_field(result["name"], "website"),
+                "placeId": branch_field(result["name"], "placeId"),
                 "itemsFound": result["itemsFound"],
                 "itemsTotal": result["itemsTotal"],
                 "missing": result["missing"],
@@ -277,8 +318,9 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
                     }
                     for line in result["lines"]
                 ],
-                "websiteCheck": stores[result["name"]]["websiteCheck"],
+                "websiteCheck": by_name[result["name"]]["websiteCheck"],
             }
             for result in ranked
         ],
+        "otherStores": other_stores,
     }
