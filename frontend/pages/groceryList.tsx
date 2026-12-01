@@ -1,6 +1,7 @@
 import { useState } from "react";
 import SearchBox from "../components/searchBox";
 import type { ListItem, Product, SavedLocation } from "../lib/api";
+import { CATEGORY_WORD, usePreferences } from "../lib/preferences";
 import { money, timeAgo } from "../lib/utils";
 import type { SearchState } from "./base";
 
@@ -32,6 +33,15 @@ export default function GroceryListPage({
   onClearList,
 }: Props) {
   const [draft, setDraft] = useState(search.query);
+  const categories = usePreferences()?.preferredCategories ?? [];
+  // The selected category stays on until it is tapped again, so "apple" searches for "apple fruit".
+  const [category, setCategory] = useState<string | null>(null);
+
+  function searchIn(selected: string | null, text: string) {
+    const word = selected ? CATEGORY_WORD[selected] : "";
+    const query = word && !text.toLowerCase().includes(word) ? `${text} ${word}`.trim() : text;
+    onSearch(query);
+  }
   const selectedIds = new Set(items.map((item) => item.id));
   const data = search.status === "done" || search.status === "loading" ? search.data : undefined;
   const estimate = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -48,11 +58,32 @@ export default function GroceryListPage({
         <SearchBox
           value={draft}
           onChange={setDraft}
-          onSearch={onSearch}
+          onSearch={(text) => searchIn(category, text)}
           recentSearches={recentSearches}
           onClearRecent={onClearRecent}
           busy={search.status === "loading"}
         />
+        {categories.length > 0 && (
+          <div className="chips" aria-label="Your categories">
+            {categories.map((name) => (
+              <button
+                key={name}
+                type="button"
+                className="chip"
+                aria-pressed={category === name}
+                style={category === name ? { background: "var(--navy)", color: "var(--cream)" } : undefined}
+                onClick={() => {
+                  const next = category === name ? null : name;
+                  setCategory(next);
+                  if (next) searchIn(next, draft);
+                  else if (draft.trim()) onSearch(draft);
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
         <p className="hint">Tip: include the brand and size for closer matches across stores.</p>
 
         {search.status === "idle" && (

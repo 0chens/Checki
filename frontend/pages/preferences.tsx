@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { DISTANCE_CEILING } from "../lib/comparison";
-import { type Preferences, STORE_CHOICES } from "../lib/preferences";
+import { CATEGORIES, type Preferences, STORE_CHOICES } from "../lib/preferences";
 
 type Props = {
   initial: Preferences;
@@ -17,6 +17,7 @@ export default function PreferencesPage({ initial, busy, error, onSave, onSkip }
   const [budget, setBudget] = useState(initial.maxBudget === null ? "" : String(initial.maxBudget));
 
   const [search, setSearch] = useState("");
+  const [categories, setCategories] = useState(initial.preferredCategories);
 
   function toggleStore(store: string) {
     setStores((current) => (current.includes(store) ? current.filter((name) => name !== store) : [...current, store]));
@@ -34,10 +35,17 @@ export default function PreferencesPage({ initial, busy, error, onSave, onSkip }
     setSearch("");
   }
 
+  function toggleCategory(category: string) {
+    setCategories((current) =>
+      current.includes(category) ? current.filter((name) => name !== category) : [...current, category],
+    );
+  }
+
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     onSave({
       preferredStores: stores,
+      preferredCategories: categories,
       maxDistanceMiles: distance,
       priority,
       maxBudget: budget === "" ? null : Number(budget),
@@ -91,6 +99,16 @@ export default function PreferencesPage({ initial, busy, error, onSave, onSkip }
               + Add “{query}” to my stores
             </button>
           )}
+        </fieldset>
+
+        <fieldset style={{ marginTop: 24 }}>
+          <legend>What do you buy most?</legend>
+          {CATEGORIES.map((category) => (
+            <label className="checkbox-row" key={category}>
+              <input type="checkbox" checked={categories.includes(category)} onChange={() => toggleCategory(category)} />
+              {category}
+            </label>
+          ))}
         </fieldset>
 
         <fieldset style={{ marginTop: 24 }}>

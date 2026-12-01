@@ -17,8 +17,35 @@ export const STORE_CHOICES = [
   "Star Market",
 ];
 
+// The kinds of food and goods the user buys most. Tapping one on the list page searches for it.
+export const CATEGORIES = [
+  "Fruit",
+  "Vegetables",
+  "Dairy & eggs",
+  "Meat & seafood",
+  "Bakery",
+  "Drinks",
+  "Snacks",
+  "Pantry",
+  "Household",
+];
+
+// The word added to a search while a category is selected ("apple" + Fruit -> "apple fruit").
+export const CATEGORY_WORD: Record<string, string> = {
+  Fruit: "fruit",
+  Vegetables: "vegetable",
+  "Dairy & eggs": "dairy",
+  "Meat & seafood": "meat",
+  Bakery: "bakery",
+  Drinks: "drink",
+  Snacks: "snack",
+  Pantry: "pantry",
+  Household: "household",
+};
+
 export type Preferences = {
   preferredStores: string[];
+  preferredCategories: string[];
   maxDistanceMiles: number;
   priority: SortOrder;
   maxBudget: number | null; // null = no limit
@@ -26,6 +53,7 @@ export type Preferences = {
 
 export const DEFAULT_PREFERENCES: Preferences = {
   preferredStores: [],
+  preferredCategories: [],
   maxDistanceMiles: DEFAULT_FILTERS.maxDistance,
   priority: DEFAULT_FILTERS.sortOrder,
   maxBudget: null,
@@ -60,6 +88,7 @@ export async function loadPreferences(userId: string): Promise<Preferences | nul
   if (!data) return null;
   return {
     preferredStores: data.preferred_stores ?? [],
+    preferredCategories: data.preferred_categories ?? [],
     maxDistanceMiles: Number(data.max_distance_miles),
     priority: data.priority,
     maxBudget: data.max_budget === null ? null : Number(data.max_budget),
@@ -71,6 +100,7 @@ export async function savePreferences(userId: string, preferences: Preferences) 
   const { error } = await supabase!.from("profiles").upsert({
     id: userId,
     preferred_stores: preferences.preferredStores,
+    preferred_categories: preferences.preferredCategories,
     max_distance_miles: preferences.maxDistanceMiles,
     priority: preferences.priority,
     max_budget: preferences.maxBudget,
