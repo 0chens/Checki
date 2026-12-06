@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { locationFromAddress, locationHere, type Place, type SavedLocation, searchLocations } from "../lib/api";
 import { placeLabel } from "../lib/utils";
+import { currentPosition, isNative, PositionError } from "../lib/native";
 
 type Props = {
   location: SavedLocation;
@@ -82,24 +83,22 @@ export default function LocationPicker({ location, onChange }: Props) {
   }
 
   function useCurrentLocation() {
-    if (!navigator.geolocation) {
-      fail("This browser can't share your location. Type your address instead.");
-      return;
-    }
     setLookup({ busy: true, error: null });
-    navigator.geolocation.getCurrentPosition(
-      (position) =>
-        locationHere({ lat: position.coords.latitude, lng: position.coords.longitude })
+    currentPosition({ highAccuracy: true, timeout: 15000, maximumAge: 60000 })
+      .then((here) =>
+        locationHere(here)
           .then(done)
           .catch((error: Error) => fail(error.message)),
-      (error) =>
+      )
+      .catch((error) =>
         fail(
-          error.code === error.PERMISSION_DENIED
-            ? "Location access is off. Allow it for this site, or type your address."
+          error instanceof PositionError && error.denied
+            ? isNative
+              ? "Location access is off. Turn it on for Checki in Settings, or type your address."
+              : "Location access is off. Allow it for this site, or type your address."
             : "Couldn't get your location. Try again, or type your address.",
         ),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
-    );
+      );
   }
 
   return (

@@ -1,0 +1,91 @@
+// The bits that differ between the website and the iOS/Android app (Capacitor, see
+// frontend/README.md): where the API lives, and how to ask for the user's position.
+
+import { App } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+import { Geolocation } from "@capacitor/geolocation";
+import type { Coordinates } from "./api";
+
+/** True inside the iOS or Android app, false on the website. */
+export const isNative = Capacitor.isNativePlatform();
+
+/**
+ * Where the API calls go. The website uses /api on its own origin (Vite proxies it to the
+ * backend); the app has no proxy, so it calls the backend directly at VITE_MOBILE_API_URL.
+ */
+export const API_BASE = isNative
+  ? (import.meta.env.VITE_MOBILE_API_URL || "http://localhost:8000").replace(/\/$/, "")
+  : "";
+
+/**
+ * In the app, turn off page zoom (pinch, double tap, and iOS zooming into a focused field) so it
+ * behaves like an app rather than a web page. The website keeps zoom for accessibility.
+ */
+export function setUpNativeApp() {
+  if (!isNative) return;
+  document.documentElement.classList.add("native");
+  document
+    .querySelector('meta[name="viewport"]')
+    ?.setAttribute(
+      "content",
+      "width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover",
+    );
+}
+
+/**
+ * Calls `callback` each time the user comes back: the app returning to the foreground, or the
+ * website's tab becoming visible again. Returns a function that stops listening.
+ */
+export function onAppForeground(callback: () => void): () => void {
+  if (isNative) {
+    const listener = App.addListener("resume", callback);
+    return () => void listener.then((handle) => handle.remove());
+  }
+  const onVisible = () => document.visibilityState === "visible" && callback();
+  document.addEventListener("visibilitychange", onVisible);
+  return () => document.removeEventListener("visibilitychange", onVisible);
+}
+
+export class PositionError extends Error {
+  constructor(readonly denied: boolean) {
+    super(denied ? "Location access is off." : "Couldn't get your location.");
+  }
+}
+
+type PositionOptions = { highAccuracy?: boolean; timeout?: number; maximumAge?: number };
+
+/** The user's position: the native location service in the app, the browser's on the website. */
+export async function currentPosition({
+  highAccuracy = false,
+  timeout = 8000,
+  maximumAge = 5 * 60 * 1000,
+}: PositionOptions = {}): Promise<Coordinates> {
+  if (isNative) {
+    try {
+      const position = await Geolocation.getCurrentPosition({ enableHighAccuracy: highAccuracy, timeout, maximumAge });
+      return { lat: position.coords.latitude, lng: position.coords.longitude };
+    } catch (error) {
+      const message = error instanceof Error ? error.message.toLowerCase() : "";
+      throw new PositionError(message.includes("denied") || message.includes("permission"));
+    }
+  }
+  if (!navigator.geolocation) throw new PositionError(false);
+  return new Promise((resolve, reject) =>
+    navigator.geolocation.getCurrentPosition(
+      (position) => resolve({ lat: position.coords.latitude, lng: position.coords.longitude }),
+      (error) => reject(new PositionError(error.code === error.PERMISSION_DENIED)),
+      { enableHighAccuracy: highAccuracy, timeout, maximumAge },
+    ),
+  );
+}
+
+/** Whether location access was already allowed, so asking won't pop up a prompt. */
+export async function locationAllowed(): Promise<boolean> {
+  try {
+    if (isNative) return (await Geolocation.checkPermissions()).location === "granted";
+    if (!navigator.geolocation || !navigator.permissions) return false;
+    return (await navigator.permissions.query({ name: "geolocation" })).state === "granted";
+  } catch {
+    return false;
+  }
+}

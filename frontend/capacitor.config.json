@@ -1,0 +1,29 @@
+{
+  "appId": "com.checki.app",
+  "appName": "Checki",
+  "webDir": "dist",
+  "backgroundColor": "#031926",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#031926"
+  },
+  "android": {
+    "backgroundColor": "#031926"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "backgroundColor": "#031926",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#031926",
+      "overlaysWebView": true
+    },
+    "Keyboard": {
+      "resize": "native",
+      "resizeOnFullScreen": true
+    }
+  }
+}

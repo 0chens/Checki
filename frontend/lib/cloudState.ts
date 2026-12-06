@@ -7,6 +7,7 @@
 
 import { createContext, useContext, useEffect, useRef } from "react";
 import type { ListItem } from "./api";
+import { onAppForeground } from "./native";
 import { supabase } from "./supabase";
 import { usePersistentState } from "./utils";
 
@@ -26,6 +27,11 @@ export function useCloudState<T extends unknown[]>(key: string, initial: T, clou
   const latest = useRef(value);
   latest.current = value;
   const loaded = useRef(false);
+  // The value as last loaded from or saved to Supabase (JSON), so a value that just came from
+  // there isn't saved straight back.
+  const synced = useRef<string | null>(null);
+  // A change is waiting to be saved; reloading now would throw it away.
+  const pending = useRef(false);
 
   // On sign-in: take the saved value, or upload what this browser already had.
   useEffect(() => {
@@ -36,8 +42,10 @@ export function useCloudState<T extends unknown[]>(key: string, initial: T, clou
       .load(userId)
       .then((saved) => {
         if (cancelled) return;
-        if (saved && saved.length > 0) setValue(saved);
-        else if (latest.current.length > 0) return cloud.save(userId, latest.current);
+        if (saved && saved.length > 0) {
+          synced.current = JSON.stringify(saved);
+          setValue(saved);
+        } else if (latest.current.length > 0) return cloud.save(userId, latest.current);
       })
       .catch((error: Error) => console.error(`Could not load ${key}:`, error.message))
       .finally(() => {
@@ -52,12 +60,41 @@ export function useCloudState<T extends unknown[]>(key: string, initial: T, clou
   // After that, save every change (waiting a moment so quick changes go out together).
   useEffect(() => {
     if (!userId || !loaded.current) return;
+    const json = JSON.stringify(value);
+    if (json === synced.current) return;
+    pending.current = true;
     const timer = setTimeout(() => {
-      cloud.save(userId, value).catch((error: Error) => console.error(`Could not save ${key}:`, error.message));
+      cloud
+        .save(userId, value)
+        .then(() => {
+          synced.current = json;
+        })
+        .catch((error: Error) => console.error(`Could not save ${key}:`, error.message))
+        .finally(() => {
+          pending.current = false;
+        });
     }, 500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, value]);
+
+  // Coming back to the app: pick up changes made on another device (a phone and a laptop
+  // signed in to the same account), unless a change made here is still being saved.
+  useEffect(() => {
+    if (!userId) return;
+    return onAppForeground(() => {
+      if (!loaded.current || pending.current) return;
+      cloud
+        .load(userId)
+        .then((saved) => {
+          if (!saved || pending.current) return;
+          synced.current = JSON.stringify(saved);
+          setValue(saved);
+        })
+        .catch((error: Error) => console.error(`Could not refresh ${key}:`, error.message));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
 
   return [value, setValue] as const;
 }

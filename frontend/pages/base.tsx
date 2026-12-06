@@ -135,14 +135,29 @@ export default function Checki() {
         <p>{heading.subtitle}</p>
         <nav className="nav-tabs" aria-label="Steps">
           <a href="#/list" aria-current={route === "list" ? "page" : undefined}>
-            1 · Grocery list
+            <svg className="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
+              {/* checklist */}
+              <path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />
+            </svg>
+            <span className="tab-long">1 · Grocery list</span>
+            <span className="tab-short">List</span>
             {items.length > 0 && <span className="count-pill">{items.length}</span>}
           </a>
           <a href="#/compare" aria-current={route === "compare" ? "page" : undefined}>
-            2 · Compare stores
+            <svg className="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
+              {/* storefront */}
+              <path d="M4 10v10h16V10M3 10l2-6h14l2 6H3Zm6 10v-6h6v6" />
+            </svg>
+            <span className="tab-long">2 · Compare stores</span>
+            <span className="tab-short">Compare</span>
           </a>
           <a href="#/trip" aria-current={route === "trip" ? "page" : undefined}>
-            3 · Trip plan
+            <svg className="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
+              {/* route between two pins */}
+              <path d="M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm12-12a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 16V9a3 3 0 0 1 3-3h4M18 8v7a3 3 0 0 1-3 3h-4" />
+            </svg>
+            <span className="tab-long">3 · Trip plan</span>
+            <span className="tab-short">Trip</span>
           </a>
         </nav>
       </header>

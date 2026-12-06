@@ -1,4 +1,7 @@
-// Typed client for the Checki FastAPI backend (proxied at /api by Vite).
+// Typed client for the Checki FastAPI backend (proxied at /api by Vite on the website; the
+// iOS/Android app calls the backend directly, see lib/native.ts).
+
+import { API_BASE } from "./native";
 
 export type Offer = {
   title: string;
@@ -136,13 +139,14 @@ export type CompareResponse = {
   otherStores: OtherStore[];
 };
 
-const UNREACHABLE =
-  "Can't reach the Checki API. Start the backend (see backend/README.md) and try again.";
+const UNREACHABLE = API_BASE
+  ? `Can't reach the Checki API at ${API_BASE}. Check your connection and try again.`
+  : "Can't reach the Checki API. Start the backend (see backend/README.md) and try again.";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, init);
+    response = await fetch(API_BASE + path, init);
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new Error(UNREACHABLE);

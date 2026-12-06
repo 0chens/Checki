@@ -38,7 +38,9 @@ def get_settings() -> Settings:
         cors_origins=tuple(
             origin.strip()
             for origin in os.getenv(
-                "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+                "CORS_ORIGINS",
+                # The website (Vite), the iOS app (capacitor://) and the Android app.
+                "http://localhost:5173,http://127.0.0.1:5173,capacitor://localhost,https://localhost",
             ).split(",")
             if origin.strip()
         ),

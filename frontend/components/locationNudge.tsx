@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from "react";
 import { type Coordinates, DEFAULT_LOCATION, locationHere, type SavedLocation } from "../lib/api";
+import { currentPosition, locationAllowed } from "../lib/native";
 import { milesBetween } from "../lib/tripRoute";
 
 // Farther than this from the header's location and the results are for somewhere else.
@@ -24,18 +25,11 @@ export default function LocationNudge({ location, onChange, here: known }: Props
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
-    if (known !== undefined || !navigator.geolocation || !navigator.permissions) return;
+    if (known !== undefined) return;
     let cancelled = false;
-    navigator.permissions
-      .query({ name: "geolocation" })
-      .then((permission) => {
-        if (permission.state !== "granted") return;
-        navigator.geolocation.getCurrentPosition(
-          (position) => !cancelled && setAsked({ lat: position.coords.latitude, lng: position.coords.longitude }),
-          () => {},
-          { timeout: 8000, maximumAge: 5 * 60 * 1000 },
-        );
-      })
+    locationAllowed()
+      .then((allowed) => (allowed ? currentPosition() : null))
+      .then((position) => !cancelled && position && setAsked(position))
       .catch(() => {});
     return () => {
       cancelled = true;

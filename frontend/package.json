@@ -7,19 +7,32 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "mobile:build": "npm run build && cap sync",
+    "ios": "npm run mobile:build && cap open ios",
+    "android": "npm run mobile:build && cap open android",
+    "mobile:icons": "npx @capacitor/assets@3 generate --assetPath resources --iconBackgroundColor '#031926' --iconBackgroundColorDark '#031926' --splashBackgroundColor '#031926' --splashBackgroundColorDark '#031926' --logoSplashScale 0.35 --ios --android"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/geolocation": "^7.1.8",
+    "@capacitor/ios": "^7.6.11",
+    "@capacitor/keyboard": "^7.0.6",
+    "@capacitor/splash-screen": "^7.0.5",
+    "@capacitor/status-bar": "^7.0.6",
     "@supabase/supabase-js": "^2.120.0",
     "maplibre-gl": "^5.24.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "typescript": "^7.0.2",

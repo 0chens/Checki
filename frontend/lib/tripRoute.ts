@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { type Coordinates, locateStores, type TripRoute, type TripStop, tripRoute } from "./api";
+import { currentPosition } from "./native";
 
 export type RouteMode = "DRIVE" | "WALK";
 
@@ -18,16 +19,10 @@ type RouteState =
 export function useStartPoint(center: Coordinates): StartPoint | null {
   const [here, setHere] = useState<Coordinates | null | undefined>(undefined);
   useEffect(() => {
-    if (!navigator.geolocation) {
-      setHere(null);
-      return;
-    }
     let cancelled = false;
-    navigator.geolocation.getCurrentPosition(
-      (position) => !cancelled && setHere({ lat: position.coords.latitude, lng: position.coords.longitude }),
-      () => !cancelled && setHere(null),
-      { timeout: 8000, maximumAge: 5 * 60 * 1000 },
-    );
+    currentPosition()
+      .then((position) => !cancelled && setHere(position))
+      .catch(() => !cancelled && setHere(null));
     return () => {
       cancelled = true;
     };

@@ -268,3 +268,61 @@ footer { margin-top: 18px; font-size: 11px; line-height: 1.6; }
 .nudge-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .nudge-actions .primary { border: 0; cursor: pointer; font: inherit; font-size: 13px; padding: 9px 16px; }
 .build-plan { margin: 0 0 16px; }
+
+/* Account links (signed in): bottom-right on wide screens */
+.account-links { position: fixed; right: 14px; bottom: 10px; display: flex; gap: 14px; }
+.account-links button { font-size: 12px; }
+
+/* Step tabs: icons and short labels only show in the phone layout below */
+.tab-icon, .tab-short { display: none; }
+.tab-icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Phone layout (and the iOS/Android app): a compact header and a bottom tab bar */
+:root { --tabbar: 62px; }
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* No double-tap zoom on buttons and links (a quick + + on the list stepper) */
+html, button, a, input, label, select, summary { touch-action: manipulation; }
+/* The app never scrolls sideways or bounces past the header */
+html.native, html.native body { overflow-x: hidden; overscroll-behavior: none; }
+@media (max-width: 600px) {
+  :root, body { background: var(--cream); }
+  body { padding: 0; }
+  .app { min-height: 100vh; min-height: 100dvh; border: 0; border-radius: 0; box-shadow: none; padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom)); }
+  .page-header { padding: calc(14px + env(safe-area-inset-top)) 16px 18px; border-radius: 0; }
+  .topbar { margin-bottom: 16px; }
+  .logo { font-size: 23px; }
+  .logo svg { width: 22px; height: 22px; }
+  h1 { font-size: 22px; }
+  .page-header p { font-size: 13px; }
+  .content { padding: 18px 16px; }
+  .location-button { max-width: 170px; padding: 8px 12px; }
+  /* 16px stops iOS zooming in when a field is focused */
+  /* !important beats the login page's inline 14px */
+  input, select, textarea { font-size: 16px !important; }
+
+  /* Keeps page content from showing through the status bar when scrolled */
+  body::before { content: ""; position: fixed; z-index: 40; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--navy); }
+  .nav-tabs { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin: 0; padding: 6px 8px env(safe-area-inset-bottom); background: var(--navy); border-top: 1px solid #9dbebb33; }
+  .nav-tabs a { position: relative; flex-direction: column; justify-content: center; gap: 3px; height: 56px; padding: 0; border: 0; border-radius: 14px; font-size: 11px; font-weight: 600; -webkit-user-select: none; user-select: none; }
+  .nav-tabs a[aria-current="page"] { background: none; color: var(--cream); }
+  .nav-tabs a[aria-current="page"] .tab-icon { color: var(--sage); }
+  .tab-icon, .tab-short { display: block; }
+  .tab-long { display: none; }
+  .nav-tabs .count-pill { position: absolute; top: 4px; left: calc(50% + 6px); padding: 0 6px; font-size: 10px; line-height: 16px; }
+
+  .mobile-cta { bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 10px); }
+  .account-links { position: static; justify-content: center; padding: 4px 16px calc(var(--tabbar) + env(safe-area-inset-bottom) + 12px); margin-top: calc(-1 * (var(--tabbar) + env(safe-area-inset-bottom))); background: var(--cream); }
+  .account-links button { padding: 10px 6px; font-size: 13px; }
+  .trip-map { height: 300px; }
+}
+
+/* Disclosure arrows drawn in CSS (iOS's default arrow glyph is missing from the app's font) */
+summary { list-style: none; display: flex; align-items: center; gap: 9px; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+details[open] > summary::before { transform: rotate(45deg); }
+
+/* While typing, the keyboard pushes fixed bars up over the page: hide them until it closes */
+@media (max-width: 600px) {
+  html:has(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, textarea:focus) :is(.nav-tabs, .mobile-cta) { display: none; }
+}

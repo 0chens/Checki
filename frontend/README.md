@@ -26,6 +26,39 @@ loaded from the Supabase `profiles` table, or asked for the first time.
 `npm run build` checks TypeScript and generates the production site in `dist/`.
 `npm run preview` serves that production build locally.
 
+## iOS and Android app
+
+The same React app also ships as a native iOS and Android app, built with
+[Capacitor](https://capacitorjs.com). `ios/` and `android/` are the native
+projects; `capacitor.config.json` holds the app's name and id (`com.checki.app`).
+On phones (and narrow browser windows) the steps become a bottom tab bar, and
+the app asks for location through the phone's own permission prompt.
+
+The app has no Vite proxy, so it calls the backend directly. Set where it is in
+`frontend/.env.local`:
+
+```
+VITE_MOBILE_API_URL=http://localhost:8000
+```
+
+`localhost` works in the iOS Simulator (it shares the Mac's network). On a real
+phone, or the Android emulator, use an address the phone can reach: the Mac's
+Wi-Fi IP (for example `http://192.168.1.20:8000`, and start the backend with
+`--host 0.0.0.0`) or a deployed backend. The backend allows the app's origins
+(`capacitor://localhost` on iOS, `https://localhost` on Android) by default;
+add them to `CORS_ORIGINS` if you override it.
+
+- `npm run ios` builds the site, copies it into the iOS project and opens
+  Xcode. Pick a simulator or your phone and press Run. Running on a real
+  iPhone needs a free Apple ID set as the signing team (Signing & Capabilities).
+- `npm run android` does the same and opens Android Studio (install it first).
+- `npm run mobile:build` only builds and copies, after any web change.
+- `npm run mobile:icons` regenerates the app icons and splash screens from
+  `resources/logo.png` (drawn from `resources/icon.svg`).
+
+Publishing to the App Store or Google Play needs a paid developer account
+($99/year for Apple, $25 once for Google) and a deployed backend.
+
 ## Structure
 
 - `main.tsx` renders `pages/base.tsx` inside `pages/login.tsx` and imports
@@ -72,3 +105,5 @@ loaded from the Supabase `profiles` table, or asked for the first time.
   come from `lib/groceryTerms.ts` (common grocery items, matched in the browser,
   so they use no SerpApi searches) plus recent searches saved in localStorage.
 - `lib/api.ts`: typed API client. `lib/utils.ts`: formatting and small hooks.
+- `lib/native.ts`: what differs in the iOS/Android app: the backend URL and
+  asking for the user's location.

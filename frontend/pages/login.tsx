@@ -9,6 +9,7 @@ import {
   savePreferences,
 } from "../lib/preferences";
 import { supabase } from "../lib/supabase";
+import { isNative } from "../lib/native";
 import PreferencesPage from "./preferences";
 
 const field = { display: "grid", gap: 6, fontSize: 14 } as const;
@@ -86,7 +87,9 @@ export default function LoginGate({ children }: { children: ReactNode }) {
         const { data, error } = await supabase!.auth.signUp({
           email,
           password,
-          options: { data: { username }, emailRedirectTo: window.location.origin },
+          // The app's own origin (capacitor://localhost) can't open from an email, so the app
+          // leaves the link to Supabase's Site URL.
+          options: { data: { username }, ...(isNative ? {} : { emailRedirectTo: window.location.origin }) },
         });
         if (error) throw error;
         if (!data.session) setNotice("Check your email for a link to confirm your account.");
@@ -146,11 +149,11 @@ export default function LoginGate({ children }: { children: ReactNode }) {
       <UserIdContext.Provider value={session.user.id}>
         <PreferencesProvider value={preferences}>
           {children}
-          <div style={{ position: "fixed", right: 14, bottom: 10, fontSize: 12, display: "flex", gap: 14 }}>
-            <button type="button" onClick={() => setEditing(true)} style={{ fontSize: 12 }}>
+          <div className="account-links">
+            <button type="button" onClick={() => setEditing(true)}>
               Preferences
             </button>
-            <button type="button" onClick={handleLogOut} style={{ fontSize: 12 }}>
+            <button type="button" onClick={handleLogOut}>
               Log out ({session.user.user_metadata?.username || session.user.email})
             </button>
           </div>

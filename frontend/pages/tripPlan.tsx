@@ -274,7 +274,7 @@ export default function TripPage({ location, onLocationChange, items, comparison
                     target="_blank"
                     rel="noreferrer"
                   >
-                    Open in Google Maps ↗
+                    Open in Google Maps →
                   </a>
                 )}
               </p>

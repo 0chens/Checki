@@ -48,6 +48,8 @@ export default function TripMap({ origin, stops, path }: Props) {
         layout: { "line-join": "round", "line-cap": "round" },
         paint: { "line-color": "#031926", "line-width": 4 },
       });
+      // Start with the map credits folded into the (i) button so they don't cover a phone-sized map.
+      container.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
       setReady(true);
     });
     return () => {
