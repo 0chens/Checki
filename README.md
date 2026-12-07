@@ -90,10 +90,12 @@ Supabase Postgres database instead of `checki.db`, in a `checki` schema that
 Supabase's public Data API doesn't serve. The tables are created on the first
 request.
 
-Two things work differently there. Store website checks are off: they run for
-minutes after their request returns, which Vercel's functions can't. And a saved
-Google Shopping answer older than a day is fetched again before answering,
-instead of shown at once and refreshed in the background.
+Two things work differently there. A store website check runs for minutes after
+its request returns, which Vercel's functions can't, so there the agent runs on
+Browser Use's own servers: the check's run id is saved in the database and each
+status poll asks Browser Use how it's going. And a saved Google Shopping answer
+older than a day is fetched again before answering, instead of shown at once and
+refreshed in the background.
 
 1. **Supabase database address.** In the Supabase dashboard, open **Connect**,
    pick **Transaction pooler** and copy the URI (port 6543), with your database
@@ -109,7 +111,7 @@ instead of shown at once and refreshed in the background.
    root directory as the repo root (`vercel.json` sets the build). Under
    Environment Variables add `DATABASE_URL`, `SERPAPI_API_KEY`,
    `GOOGLE_PLACES_API_KEY`, `GOOGLE_DISTANCE_MATRIX_API_KEY`, optionally
-   `ANTHROPIC_API_KEY`, and the website's `VITE_SUPABASE_URL` and
+   `ANTHROPIC_API_KEY` and `BROWSER_USE_API_KEY` (store website checks), and the website's `VITE_SUPABASE_URL` and
    `VITE_SUPABASE_PUBLISHABLE_KEY` (from `frontend/.env.local`). Deploy.
 4. **Same region.** Every search reads the database several times, so the API
    should run next to it. `vercel.json` pins the API to `iad1` (Washington,

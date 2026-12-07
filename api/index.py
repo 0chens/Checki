@@ -7,7 +7,8 @@ import os
 import sys
 from pathlib import Path
 
-# Vercel stops a function once it has answered: no background refreshes or store checks.
+# Vercel stops a function once it has answered: no background refreshes, and store
+# checks run on Browser Use's servers instead of here (store_checks.runs_hosted).
 os.environ.setdefault("CHECKI_SERVERLESS", "1")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the repo root's packages
 

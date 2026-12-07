@@ -194,7 +194,12 @@ and Whole Foods. All four settings are in `.env.example`.
    entry, else a Google Places lookup (`store_roster.find_branch`).
 2. Items that branch was checked for in the last 6 hours are reused. If that's
    the whole list, the check is done at once and no browser opens; otherwise
-   only the remaining items are searched, in a background thread.
+   only the remaining items are searched: in a background thread here, or, on
+   serverless hosts like Vercel (`STORE_CHECKS_RUNNER=hosted`), as a run on
+   Browser Use's own servers (`store_adapters/browser_agent/cloud_runs.py`)
+   whose id and status are saved in the database, so any server can answer the
+   page's status polls. A hosted run stops at `STORE_CHECKS_MAX_COST_USD` ($1)
+   or after 15 minutes.
 3. Phrasings per item: up to 3 from the grocery dictionary, or Claude's when the
    dictionary has none (`query_variants.py`). The site is searched for the
    picked product, or the search words for "any brand" items.

@@ -6,7 +6,9 @@ from ``query_variants``) and reports the top results for the phrasing that
 worked. It never decides which result is "the same product": Checki does that
 with the same title matching it uses for Google Shopping.
 
-One agent run per store. Needs BROWSER_USE_API_KEY for Browser Use's models.
+One agent run per store. Needs BROWSER_USE_API_KEY for Browser Use's models. Here the
+agent runs in this process (the browser-use library, imported only when a check runs);
+``cloud_runs`` runs the same task on Browser Use's own servers instead.
 
 What a check costs is set in ``.env`` (see ``CheckSettings``). Measured on
 target.com: the model is cents or less (bu-fast: $0.001 for 5 steps; bu-4.0:
@@ -38,7 +40,6 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from browser_use import Agent, Browser
 from pydantic import BaseModel, Field, ValidationError
 
 Availability = Literal["in_stock", "low_stock", "out_of_stock", "unknown"]
@@ -123,10 +124,14 @@ def _remember_proxy_site(site: str) -> None:
 
 def was_blocked(run: StoreRun) -> bool:
     """The site stopped the browser (a bot check, a security block) before it found anything."""
-    results = run.results
+    return blocked(run.results, run.error)
+
+
+def blocked(results: StoreResults | None, error: str | None) -> bool:
+    """``was_blocked`` for a run's results and error, wherever the agent ran."""
     if results and any(entry.results for entry in results.items):
         return False
-    text = " ".join(filter(None, [results.notes if results else None, run.error]))
+    text = " ".join(filter(None, [results.notes if results else None, error]))
     return bool(_BLOCK_WORDS.search(text))
 
 
@@ -161,9 +166,12 @@ def build_task(
     searches: dict[str, list[str]],
     results_per_query: int,
     store_address: str | None = None,
+    checkpoints: bool = True,
 ) -> str:
     """The agent's instructions. ``searches`` maps each item to its phrasings, the user's own words
-    first. The store is the branch at ``store_address`` when given, else the one nearest ``zip_code``."""
+    first. The store is the branch at ``store_address`` when given, else the one nearest ``zip_code``.
+    ``checkpoints``: the library agent's ``checkpoint`` call, which keeps what it found if it stops
+    early; Browser Use's hosted agent has no such call."""
     if store_address:
         where = f"the store at {store_address}"
         if zip_code:
@@ -188,10 +196,15 @@ def build_task(
         f"3. For that phrasing, record up to {results_per_query} top results in the order the site lists "
         "them: name, price, unit price, size, stock status at the chosen store, and link. Use the price "
         "for the chosen store. If the page doesn't show stock status, use 'unknown'.",
-        "4. After each item, save everything found so far, in the shape of the final answer (store_set, "
-        "store_name, store_address, items, notes), with checkpoint('results.json', answer, partial=True), "
-        "so nothing is lost if the run stops early. Be quick: use the site's search box and its results "
-        "page, and open a product page only if the results page doesn't show the price.",
+        (
+            "4. After each item, save everything found so far, in the shape of the final answer (store_set, "
+            "store_name, store_address, items, notes), with checkpoint('results.json', answer, partial=True), "
+            "so nothing is lost if the run stops early. "
+            if checkpoints
+            else f"4. Stay on {site_domain(site)}. "
+        )
+        + "Be quick: use the site's search box and its results page, and open a product page only if the "
+        "results page doesn't show the price.",
         "",
         "Items, with phrasings in order:",
     ]
@@ -277,6 +290,8 @@ async def search_store(
 
 
 async def _run_agent(site, task, settings: CheckSettings, proxy: str | None, max_steps: int) -> StoreRun:
+    from browser_use import Agent, Browser  # only where checks run in this process
+
     settings = replace(settings, proxy_used=proxy)
     # Only this store's site, e.g. target.com and www.target.com.
     allowed = [f"*.{site_domain(site)}"]

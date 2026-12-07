@@ -1,5 +1,6 @@
-# What the API needs on Vercel (api/index.py). Store website checks don't run there, so
-# Browser Use isn't installed; for running everything locally use backend/requirements.txt.
+# What the API needs on Vercel (api/index.py). Store website checks run on Browser Use's
+# servers there (cloud_runs.py, plain HTTP), so the browser-use library isn't installed;
+# for running everything locally use backend/requirements.txt.
 fastapi>=0.115
 requests>=2.31
 httpx>=0.27
