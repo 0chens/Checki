@@ -185,8 +185,8 @@ def main() -> None:
     parser.add_argument("--variants", type=int, default=3, help="Similar phrasings per item (0 = your words only). Default 3")
     parser.add_argument("--results", type=int, default=5, help="Results to record per search. Default 5")
     parser.add_argument("--max-steps", type=int, default=60, help="Agent step limit per store. Default 60")
-    parser.add_argument("--local", action="store_true", help="Use a local headless Chromium (free; the default unless STORE_CHECKS_BROWSER=cloud)")
-    parser.add_argument("--cloud", action="store_true", help="Use a Browser Use cloud browser (billed per minute)")
+    parser.add_argument("--local", action="store_true", help="Use a local headless Chromium (free, but grocery sites blocked it in testing)")
+    parser.add_argument("--cloud", action="store_true", help="Use a Browser Use cloud browser (billed per minute; the default unless STORE_CHECKS_BROWSER=local)")
     parser.add_argument("--dry-run", action="store_true", help="Print the phrasings and agent instructions, then stop")
     args = parser.parse_args()
 

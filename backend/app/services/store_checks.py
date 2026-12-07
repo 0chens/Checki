@@ -44,7 +44,7 @@ from backend.app.services.store_roster import find_branch, nearby_chains
 
 logger = logging.getLogger(__name__)
 
-CHECK_TTL_SECONDS = 6 * 60 * 60  # same as Google Shopping prices
+CHECK_TTL_SECONDS = 6 * 60 * 60
 PHRASINGS_PER_ITEM = 3
 RESULTS_PER_SEARCH = 5
 FINISHED_JOB_TTL_SECONDS = 60 * 60

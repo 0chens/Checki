@@ -1,10 +1,8 @@
 {
   "name": "frontend",
   "version": "1.0.0",
-  "description": "Web frontend: HTML/CSS/JavaScript prototype first; consider Next.js when shared state warrants it.",
-  "main": "index.js",
+  "description": "Checki's website and its iOS/Android app (Vite, React, Capacitor)",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",

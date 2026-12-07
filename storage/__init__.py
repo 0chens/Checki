@@ -14,8 +14,6 @@ fetched and saved. Each caller picks its TTL when reading, so one table holds:
 ``api_calls`` logs every request a service answered, live or from the database,
 so ``/api/usage`` can show how many calls the cache saved.
 
-Older JSON files under ``data/cache/serpapi`` are imported once, the first time
-the SQLite database is opened, so searches already paid for stay cached.
 ``python -m storage.copy_cache`` copies the SQLite answers into Postgres.
 
 In Postgres the tables live in their own ``checki`` schema, which Supabase's Data
@@ -58,7 +56,6 @@ CREATE TABLE IF NOT EXISTS api_calls (
     cached INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS api_calls_at ON api_calls (at);
-CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 # Postgres: double precision for times (Postgres REAL would round them to minutes), and
@@ -127,7 +124,6 @@ def _sqlite() -> sqlite3.Connection:
         if path not in _set_up:
             connection.executescript(_SQLITE_SCHEMA)
             _delete_old(lambda sql, params: connection.execute(sql, params), "")
-            _import_json_cache(connection)
             _set_up.add(path)
     _local.connection, _local.path = connection, path
     return connection
@@ -193,27 +189,6 @@ def _run(sql: str, params=(), fetch: str | None = None):
         except psycopg.OperationalError:
             if attempt:  # a dropped connection is replaced once; a second failure is real
                 raise
-
-
-def _import_json_cache(connection: sqlite3.Connection) -> None:
-    """Copy the SerpApi answers cached as JSON files before the database existed.
-
-    Their file names keep the same key the SerpApi client uses, so they are hits.
-    """
-    if connection.execute("SELECT 1 FROM meta WHERE key = 'json_cache_imported'").fetchone():
-        return
-    rows = []
-    for path in sorted((CACHE_DIR / "serpapi").glob("*-*.json")):
-        kind, _, key = path.stem.partition("-")
-        try:
-            saved = json.loads(path.read_text(encoding="utf-8"))
-            rows.append((f"serpapi_{kind}", key, float(saved["fetched_at"]), json.dumps(saved["data"])))
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-    connection.execute("BEGIN")
-    connection.executemany("INSERT OR IGNORE INTO cache VALUES (?, ?, ?, ?)", rows)
-    connection.execute("INSERT INTO meta VALUES ('json_cache_imported', ?)", (str(len(rows)),))
-    connection.execute("COMMIT")
 
 
 # --------------------------------------------------------------------------

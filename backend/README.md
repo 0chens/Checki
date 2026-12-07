@@ -162,9 +162,8 @@ Places live, without saving.
 
 `GET /api/usage` shows how many requests each service answered live and how many
 came from the database. The free SerpApi plan has 250 searches a month. Delete
-`data/cache/checki.db` to force fresh data. The JSON files under
-`data/cache/serpapi/` from before the database existed were imported into it the
-first time it opened; they can be deleted.
+`data/cache/checki.db` to force fresh data. Any JSON files left under
+`data/cache/serpapi/` are from before the database existed and are no longer read.
 
 Quick command-line check of the search: `python -m store_adapters.retailer_apis.serpapi_testing`
 
