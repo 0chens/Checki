@@ -1,5 +1,5 @@
-// The store comparison for the current list, shared by the compare and map pages
-// so both show the same stores in the same order.
+// The store comparison for the current list, shared by the compare page and the trip
+// plan so both use the same stores in the same order.
 
 import { useEffect, useRef, useState } from "react";
 import { type CompareResponse, compareList, type ListItem, type SavedLocation, type StoreResult } from "./api";

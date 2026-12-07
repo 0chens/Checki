@@ -1,6 +1,7 @@
 """Straight-line distance and a rough drive-time estimate.
 
-Stand-in until a real distance-matrix provider is chosen (see README).
+The drive time on a store card is estimated from the store's distance, so
+comparing stores costs no Google Routes requests.
 """
 
 import math

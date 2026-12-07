@@ -311,7 +311,7 @@ export type Coordinates = { lat: number; lng: number };
 
 export type Travel = { seconds: number; meters: number };
 
-/** A store branch from Google Places, for the store map. */
+/** A store branch from Google Places. */
 export type NearbyStore = {
   id: string;
   name: string;
@@ -324,10 +324,10 @@ export type NearbyStore = {
   mapsUrl: string | null;
 };
 
-/** A compared store and its branch on the map (null when Google Places has none). */
+/** A compared store and its branch (null when Google Places has none). */
 export type LocatedStore = { storeName: string; place: NearbyStore | null };
 
-/** Find the compare page's stores on the map, near `center`. */
+/** Find these stores' branches near `center`, for trip plan stops the comparison has no position for. */
 export function locateStores(
   stores: { name: string; address: string | null }[],
   center: Coordinates,

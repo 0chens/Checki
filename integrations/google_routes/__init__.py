@@ -2,8 +2,8 @@
 
 Uses computeRoutes with ``optimizeWaypointOrder``, so Google picks the order of
 the stops. It bills as a "Routes: Compute Routes Pro" request (waypoint
-optimization), one per trip shown. Same key as the route matrix:
-GOOGLE_DISTANCE_MATRIX_API_KEY with the Routes API enabled.
+optimization), one per trip shown. The key is GOOGLE_DISTANCE_MATRIX_API_KEY,
+with the Routes API enabled.
 """
 
 from __future__ import annotations

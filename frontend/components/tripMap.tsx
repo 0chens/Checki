@@ -1,5 +1,5 @@
 // The trip plan's map: where you start, the numbered stops in visiting order, and the
-// route through them (from /api/trip-route). Same free OpenFreeMap tiles as the store map.
+// route through them (from /api/trip-route), on free OpenFreeMap tiles.
 
 import maplibregl, { type GeoJSONSource } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";

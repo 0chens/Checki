@@ -14,7 +14,7 @@ from backend.app.schemas.grocery import (
     TripPlan,
     TripPlanRequest,
 )
-from backend.app.schemas.stores import LocatedStore, LocateStores, Travel, TravelRequest, TripRoute, TripRouteRequest
+from backend.app.schemas.stores import LocatedStore, LocateStores, TripRoute, TripRouteRequest
 from backend.app.services import store_checks
 from backend.app.services.catalog import search_products
 from backend.app.services.comparison import compare_list
@@ -22,7 +22,6 @@ from backend.app.services.store_map import locate_stores
 from backend.app.services.trip_planner import plan_trip
 from backend.app.services.user_location import LocationNotFound, from_address, from_position
 from integrations import google_places
-from integrations.distance_matrix import travel_times
 from integrations.google_routes import NoRoute, trip_route
 from store_adapters.retailer_apis.serpapi_client import SerpApiError, search_locations
 
@@ -181,6 +180,8 @@ def store_check_status(job_id: str):
     if job is None:
         raise HTTPException(status_code=404, detail="That store check is gone; the server may have restarted.")
     return vars(job)
+
+
 @router.post("/trip-plan", response_model=TripPlan)
 def trip_plan(request: TripPlanRequest):
     """Split the list across up to `maxStops` of the compared stores for the lowest total,
@@ -198,7 +199,7 @@ def trip_plan(request: TripPlanRequest):
 
 @router.post("/stores/locate", response_model=list[LocatedStore])
 def locate_compared_stores(request: LocateStores):
-    """Find each compared store's branch with Google Places, so the map shows the compare page's stores."""
+    """Find stores' branches with Google Places, for trip plan stops the comparison has no position for."""
     try:
         return locate_stores(request.stores, request.lat, request.lng)
     except RuntimeError as error:
@@ -219,21 +220,6 @@ def route_for_trip(request: TripRouteRequest):
         )
     except NoRoute as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
-    except RuntimeError as error:
-        raise HTTPException(status_code=503, detail=str(error)) from None
-    except httpx.HTTPStatusError as error:
-        raise HTTPException(status_code=502, detail=f"Google API error: {error.response.text}") from None
-
-
-@router.post("/travel", response_model=list[Travel | None])
-def travel(request: TravelRequest):
-    """Travel time and distance from `origin` to each destination (Google Routes API)."""
-    try:
-        return travel_times(
-            (request.origin.lat, request.origin.lng),
-            [(point.lat, point.lng) for point in request.destinations],
-            request.mode,
-        )
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from None
     except httpx.HTTPStatusError as error:

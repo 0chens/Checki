@@ -45,7 +45,6 @@ Interactive docs: http://127.0.0.1:8000/docs
 | POST | `/api/trip-plan` | Split the list across up to `maxStops` (1–3) of the compared stores for the lowest total, counting each mile as `mileCost` dollars (see "Trip plan" below) | none; uses only the stores sent |
 | POST | `/api/compare` | Price the whole list at every nearby physical store, plus the nearby grocery stores Google Shopping has no prices from | reuses the searches' saved answers; Google Places as above |
 | POST | `/api/stores/locate` | The branches (with phone and hours) of trip plan stops the comparison found no position for, so the trip map can show them (Google Places Text Search) | one live Google Places search per store, not saved |
-| POST | `/api/travel` | Travel time and distance from `origin` to each store (Google Routes route matrix). The app stopped calling it when the store map was removed | Google Maps Platform usage |
 | POST | `/api/store-checks` | Check one store's own website for the list, in the background (see below) | a Browser Use agent and cloud browser for a few minutes, only for items not checked there in the last 6 hours |
 | GET | `/api/store-checks/{id}` | Is that check running, done or failed? | free |
 

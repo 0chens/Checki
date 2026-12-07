@@ -1,4 +1,4 @@
-"""Nearby-store models for the map page. Field names are camelCase to match the frontend."""
+"""Store branch and trip route models. Field names are camelCase to match the frontend."""
 
 from typing import Literal
 
@@ -33,7 +33,7 @@ class StoreToLocate(BaseModel):
 
 
 class LocateStores(BaseModel):
-    """The compare page's stores, to find on the map near (lat, lng)."""
+    """Stores (as the comparison names them) to find branches of near (lat, lng)."""
 
     stores: list[StoreToLocate] = Field(min_length=1, max_length=40)
     lat: float = Field(ge=-90, le=90)
@@ -57,9 +57,3 @@ class TripRoute(BaseModel):
     meters: int
     legs: list[Travel]  # home -> first stop, ..., last stop -> home
     path: list[list[float]]  # [lng, lat] points along the route
-
-
-class TravelRequest(BaseModel):
-    origin: Point
-    destinations: list[Point] = Field(min_length=1, max_length=25)
-    mode: Literal["DRIVE", "WALK", "TRANSIT"] = "DRIVE"

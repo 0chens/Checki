@@ -2,8 +2,8 @@
 
 Lookups for the comparison (the nearby-store roster and branch lookups) are saved
 in Checki's database for ``PLACES_CACHE_HOURS`` (default 24), so nearby users and
-repeat comparisons share them. The store map asks live (``cache=False``) because
-it shows whether each store is open now.
+repeat comparisons share them. Branch lookups for the trip plan's map
+(``/api/stores/locate``) ask live (``cache=False``) and aren't saved.
 
 Google's terms let apps keep place IDs indefinitely but limit caching other
 Places content (names, addresses), so keep that TTL short.

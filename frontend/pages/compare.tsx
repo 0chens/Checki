@@ -16,7 +16,7 @@ type Props = {
   location: SavedLocation;
   onLocationChange: (location: SavedLocation) => void;
   items: ListItem[];
-  // Fetched in base.tsx so the store map shows these same stores.
+  // Fetched in base.tsx so the trip plan uses these same stores.
   comparison: CompareState;
   onRetry: () => void;
   filters: CompareFilters;
@@ -264,7 +264,6 @@ export default function ComparePage({
           Distances come from Google's “nearby” listings or Google Maps, and drive times are estimates.
           Products are matched by name and size, so double-check items marked “similar”.
           A store checked on its own website shows that branch's price and stock for 6 hours.
-          The <a href="#/map">store map</a> shows these same stores.
         </footer>
       </section>
     </div>
