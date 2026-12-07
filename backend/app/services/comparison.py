@@ -18,7 +18,6 @@ a checked roster store joins the ranking that way.
 
 from concurrent.futures import ThreadPoolExecutor
 
-from backend.app.services import store_checks
 from backend.app.services.catalog import gather_offers
 from backend.app.services.inventory import compare_stores
 from backend.app.services.physical_stores import (
@@ -199,10 +198,11 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
     stocked = [store for store in candidates.values() if store["inventory"]]
     for store in stocked:
         store["needsConfirmation"] = needs_confirmation(store["name"], store["distance"])
-    confirm_stores(
-        stocked, lat, lng, api_key, max_store_lookups, warnings,
-        chains=chains, resolve_all=store_checks.is_configured(),
-    )
+    # Every store gets its branch near the user (Google Places, saved a day), not only the
+    # ones store checks need: Google Shopping's "Nearby, 2 mi" is measured from the middle
+    # of the Shopping location and names no branch, so the trip plan could route to a
+    # farther one ("Stop & Shop" 2.5 mi away in South Boston with one 0.9 mi away).
+    confirm_stores(stocked, lat, lng, api_key, max_store_lookups, warnings, chains=chains, resolve_all=True)
     physical = [store for store in stocked if store["confirmed"] or not store["needsConfirmation"]]
 
     # Roster stores with no Google Shopping listings: priced only by a website check.
