@@ -56,9 +56,6 @@ login and preferences), but these are known gaps:
 - `api/index.py`, `vercel.json`, `requirements.txt`: the Vercel deployment (below).
 - `data/cache/`: that database (`checki.db`) and test-run files, created on the
   first search (gitignored).
-- `checki-web/`: an earlier standalone Next.js login page. The app in
-  `frontend/` now has its own login, so it isn't used or deployed. See
-  [checki-web/README.md](checki-web/README.md).
 
 ## Run it locally
 

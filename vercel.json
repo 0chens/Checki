@@ -8,7 +8,7 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 60,
-      "excludeFiles": "{frontend/**,checki-web/**,data/**,.venv/**,**/__pycache__/**}"
+      "excludeFiles": "{frontend/**,data/**,.venv/**,**/__pycache__/**}"
     }
   },
   "rewrites": [{ "source": "/api/(.*)", "destination": "/api/index" }]
