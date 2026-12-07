@@ -8,7 +8,7 @@ import {
   PreferencesProvider,
   savePreferences,
 } from "../lib/preferences";
-import { supabase } from "../lib/supabase";
+import { savedSession, supabase } from "../lib/supabase";
 import { isNative } from "../lib/native";
 import PreferencesPage from "./preferences";
 
@@ -35,8 +35,29 @@ const primary = {
  * saved preferences (asking for them the first time) and shows the app.
  * Without the Supabase keys in frontend/.env.local the app opens with no login.
  */
+const preferencesKey = (userId: string) => `checki.preferences.${userId}`;
+
+/** This device's copy of a user's preferences: undefined = none yet, null = they have none. */
+function cachedPreferences(userId: string): Preferences | null | undefined {
+  try {
+    const saved = localStorage.getItem(preferencesKey(userId));
+    return saved === null ? undefined : (JSON.parse(saved) as Preferences | null);
+  } catch {
+    return undefined;
+  }
+}
+
+function cachePreferences(userId: string, preferences: Preferences | null) {
+  try {
+    localStorage.setItem(preferencesKey(userId), JSON.stringify(preferences));
+  } catch {
+    // Only a speed-up; the next launch loads them from Supabase again.
+  }
+}
+
 export default function LoginGate({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  // Starts from the session saved on this device, so a returning user sees the app at once.
+  const [session, setSession] = useState<Session | null | undefined>(savedSession);
   const [signUp, setSignUp] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -55,11 +76,17 @@ export default function LoginGate({ children }: { children: ReactNode }) {
   const userId = session?.user.id;
   useEffect(() => {
     if (!userId) return;
-    setPreferences(undefined);
+    // Show the preferences saved on this device right away; Supabase's copy replaces them.
+    const cached = cachedPreferences(userId);
+    setPreferences(cached);
     setSkipped(false);
     loadPreferences(userId)
-      .then(setPreferences)
+      .then((loaded) => {
+        cachePreferences(userId, loaded);
+        setPreferences(loaded);
+      })
       .catch((err: Error) => {
+        if (cached !== undefined) return; // keep using this device's copy
         setError(err.message);
         setPreferences(null);
       });
@@ -109,6 +136,7 @@ export default function LoginGate({ children }: { children: ReactNode }) {
     setError("");
     try {
       await savePreferences(userId!, next);
+      cachePreferences(userId!, next);
       setPreferences(next);
       setEditing(false);
     } catch (err) {
@@ -120,7 +148,9 @@ export default function LoginGate({ children }: { children: ReactNode }) {
 
   async function handleLogOut() {
     // The list and searches belong to the account, so the next person on this browser must not see them.
-    ["checki.list", "checki.recentSearches", "checki.tripChecked"].forEach((key) => localStorage.removeItem(key));
+    ["checki.list", "checki.recentSearches", "checki.tripChecked", preferencesKey(userId!)].forEach((key) =>
+      localStorage.removeItem(key),
+    );
     await supabase!.auth.signOut();
   }
 

@@ -4,7 +4,8 @@
    or "Also nearby", which only physical stores can report), or be a chain in
    the nearby-store roster (store_roster.py): Whole Foods or Target list their
    prices without a local inventory tag, yet have a branch near the user.
-2. Delivery apps and marketplace sellers are dropped, even when tagged nearby.
+2. Delivery apps, marketplace sellers and shops that sell no groceries (the Apple
+   Store, Best Buy, hardware and clothing stores) are dropped, even when tagged nearby.
 3. A "Nearby, 2 mi" tag is trusted. "Also nearby" with no distance is often a
    chain with no branch in the area, and website-named sellers are unclear, so
    both need a branch near the user before they count: one in the nearby-store
@@ -45,6 +46,18 @@ _MARKETPLACE_SELLER = re.compile(
     re.IGNORECASE,
 )
 
+# Shops that sell no groceries: electronics, phone carriers, hardware, office supplies,
+# clothes. They have local inventory, so without this "apple" lists iPhones from the Apple
+# Store. Whole names where a word could also start a grocer's ("Apple Tree Market").
+_NOT_GROCERY = re.compile(
+    r"^apple(\s+store)?$|^insight$|\b(best\s?buy|micro\s?center|gamestop|b\s?&\s?h\s+photo|"
+    r"verizon|at\s?&\s?t|t-?mobile|boost\s+mobile|cricket\s+wireless|staples|office\s?depot|"
+    r"office\s?max|home\s?depot|lowe'?s|ace\s+hardware|true\s+value|harbor\s+freight|"
+    r"dick'?s\s+sporting|foot\s?locker|nike|adidas|old\s+navy|gap|h\s?&\s?m|uniqlo|"
+    r"ulta|sephora|ikea|wayfair|bed\s+bath)\b",
+    re.IGNORECASE,
+)
+
 # Sellers named like a website, e.g. "lifestylesin360.com".
 _WEBSITE_NAME = re.compile(r"\.[a-z]{2,6}$", re.IGNORECASE)
 
@@ -54,6 +67,11 @@ def is_online_service(name: str) -> bool:
     return bool(_ONLINE_SERVICES.search(name) or _MARKETPLACE_SELLER.search(name))
 
 
+def sells_no_groceries(name: str) -> bool:
+    """Electronics, hardware, clothing and similar shops (see _NOT_GROCERY)."""
+    return bool(_NOT_GROCERY.search(name.strip()))
+
+
 def looks_like_website(name: str) -> bool:
     return bool(_WEBSITE_NAME.search(name.strip()))
 
@@ -61,7 +79,7 @@ def looks_like_website(name: str) -> bool:
 def is_store_candidate(name: str, has_local_inventory: bool, chains=()) -> bool:
     """Could this seller be a brick-and-mortar store? (Rules 1 and 2.) ``chains`` is
     the nearby-store roster; a seller in it counts without a local inventory tag."""
-    if is_online_service(name):
+    if is_online_service(name) or sells_no_groceries(name):
         return False
     return has_local_inventory or chain_of(name, chains) is not None
 

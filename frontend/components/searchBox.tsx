@@ -1,5 +1,6 @@
 import { type FormEvent, type KeyboardEvent, useId, useMemo, useState } from "react";
 import { suggestGroceries } from "../lib/groceryTerms";
+import { isNative } from "../lib/native";
 
 type Props = {
   value: string;
@@ -25,15 +26,23 @@ export default function SearchBox({ value, onChange, onSearch, recentSearches, o
     setActive(-1);
   }
 
+  // In the app, a search closes the keyboard (which also brings back the tab bar) so the results
+  // have the screen. The website keeps focus in the box for the next search.
+  function closeKeyboard() {
+    if (isNative && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }
+
   function choose(text: string) {
     onChange(text);
     close();
+    closeKeyboard();
     onSearch(text);
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
     close();
+    closeKeyboard();
     onSearch(value);
   }
 

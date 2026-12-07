@@ -62,7 +62,11 @@ class StoreCheckError(RuntimeError):
 
 def is_configured() -> bool:
     """Checks need Browser Use (the agent and its browser) and Google Places (the branch and its website).
-    Claude's similar phrasings are optional: without ANTHROPIC_API_KEY the dictionary's or the list's own words are used."""
+    Claude's similar phrasings are optional: without ANTHROPIC_API_KEY the dictionary's or the list's own words are used.
+    Off on serverless hosts (Vercel): a check runs for minutes after its request returns, and its
+    progress is kept in this process's memory, so it needs a server that stays up."""
+    if not storage.background_work_allowed():
+        return False
     return all(os.getenv(name, "").strip() for name in ("BROWSER_USE_API_KEY", "GOOGLE_PLACES_API_KEY"))
 
 

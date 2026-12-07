@@ -54,12 +54,45 @@ export class PositionError extends Error {
 
 type PositionOptions = { highAccuracy?: boolean; timeout?: number; maximumAge?: number };
 
-/** The user's position: the native location service in the app, the browser's on the website. */
-export async function currentPosition({
+// The last position found, and the request still waiting for one. The location nudge, the
+// trip plan and the location picker all ask; they share one answer instead of each waiting
+// for the phone's GPS.
+let lastFix: { position: Coordinates; at: number } | null = null;
+let pending: Promise<Coordinates> | null = null;
+
+/**
+ * The user's position: the native location service in the app, the browser's on the
+ * website. A position found less than `maximumAge` ago is reused at once.
+ */
+export function currentPosition(options: PositionOptions = {}): Promise<Coordinates> {
+  const maximumAge = options.maximumAge ?? 5 * 60 * 1000;
+  if (lastFix && Date.now() - lastFix.at <= maximumAge) return Promise.resolve(lastFix.position);
+  if (!pending) {
+    pending = askForPosition(options)
+      .then((position) => {
+        lastFix = { position, at: Date.now() };
+        return position;
+      })
+      .finally(() => {
+        pending = null;
+      });
+  }
+  return pending;
+}
+
+/** Find the position now, so the screens that need it don't wait. Never prompts: only
+ * when location access was already allowed. */
+export function warmUpLocation() {
+  locationAllowed()
+    .then((allowed) => (allowed ? currentPosition() : null))
+    .catch(() => {});
+}
+
+async function askForPosition({
   highAccuracy = false,
   timeout = 8000,
   maximumAge = 5 * 60 * 1000,
-}: PositionOptions = {}): Promise<Coordinates> {
+}: PositionOptions): Promise<Coordinates> {
   if (isNative) {
     try {
       const position = await Geolocation.getCurrentPosition({ enableHighAccuracy: highAccuracy, timeout, maximumAge });

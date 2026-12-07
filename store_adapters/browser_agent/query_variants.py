@@ -22,7 +22,8 @@ CACHE_TTL_SECONDS = 365 * 24 * 60 * 60
 # Claude is asked for this many once; callers take as many as they need.
 CLAUDE_PHRASINGS = 5
 
-MODEL = "claude-opus-5-5"
+# A short rewording task: Haiku answers it in a fraction of Opus's time and cost.
+MODEL = "claude-haiku-5-5"
 
 _SYSTEM_PROMPT = """You rewrite a shopper's grocery search the way US grocery store websites name the same item.
 
@@ -48,14 +49,11 @@ def _normalize(query: str) -> str:
 def _ask_claude(query: str, count: int, client: anthropic.Anthropic | None) -> list[str]:
     try:
         client = client or anthropic.Anthropic()
-        response = client.beta.messages.parse(
+        response = client.messages.parse(
             model=MODEL,
             max_tokens=16000,
             # Short, simple answer: low effort keeps it fast and cheap.
             output_config={"effort": "low"},
-            # If the model declines, the API retries on a fallback model in the same call.
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
             system=_SYSTEM_PROMPT,
             messages=[{
                 "role": "user",

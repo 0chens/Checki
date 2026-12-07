@@ -6,6 +6,7 @@ Run from the repo root:
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from backend.app.api.routes import router
 from backend.app.core.config import get_settings
@@ -18,5 +19,8 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
+
+# Search and comparison answers are 15-40 KB of JSON; compressed they are a few KB.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 app.include_router(router)

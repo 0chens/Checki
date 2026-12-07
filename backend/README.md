@@ -76,7 +76,7 @@ its card, not Google Shopping's "Nearby, 2 mi".
 1. The search gets one spelling first (`store_adapters/matching/grocery_terms.py`):
    "2 Percent Milk 1/2 Gal" is sent as "2% milk half gallon", so searches that
    mean the same thing share one saved answer.
-2. Google Shopping is searched (1 credit unless saved in the last 6 hours).
+2. Google Shopping is searched (1 credit unless saved in the last 24 hours).
 3. If fewer than 3 nearby stores have listings, follow-up searches run, each only
    while that's still true, at most `SERPAPI_MAX_EXTRA_SEARCHES` (default 2):
    - the same search with Google's "Nearby" filter, which returns only listings
@@ -146,7 +146,7 @@ fetched. A repeat request inside that answer's time to live reuses it:
 
 | Saved answer | Time to live |
 | --- | --- |
-| Google Shopping search (SerpApi) | 6 hours |
+| Google Shopping search (SerpApi) | 24 hours (`SERPAPI_SHOPPING_FRESH_HOURS`); up to 48 hours old is shown at once and refreshed in the background (`SERPAPI_SHOPPING_STALE_HOURS`) |
 | SerpApi Google Maps lookup, locations | 30 days |
 | Google Places nearby stores and branch lookups | `PLACES_CACHE_HOURS` (24) |
 | Store website check, per branch (Google Places ID) and item | 6 hours |

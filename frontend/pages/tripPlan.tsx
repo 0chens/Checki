@@ -2,14 +2,17 @@
 // (backend/app/services/trip_planner.py), map the round trip through them
 // (lib/tripRoute.ts), then check items off while shopping.
 
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import LocationNudge from "../components/locationNudge";
-import TripMap from "../components/tripMap";
 import { DEFAULT_LOCATION, type ListItem, planTrip, type SavedLocation, type Travel, type TripPlan, type TripStop } from "../lib/api";
 import { arrangeStores, type CompareFilters, type CompareState, DISTANCE_CEILING } from "../lib/comparison";
 import { isPreferredStore, mileCostFrom, usePreferences } from "../lib/preferences";
 import { googleMapsLink, milesBetween, type RouteMode, useStartPoint, useTripRoute } from "../lib/tripRoute";
 import { money, usePersistentState } from "../lib/utils";
+
+// The map library is most of the app's code: load it only when a trip map is shown
+// (base.tsx also fetches it in the background shortly after the app starts).
+const TripMap = lazy(() => import("../components/tripMap"));
 
 type PlanState =
   | { status: "idle" }
@@ -253,11 +256,13 @@ export default function TripPage({ location, onLocationChange, items, comparison
             </div>
 
             <div className="trip-route">
-              <TripMap
-                origin={trip.start?.point ?? null}
-                stops={trip.ordered.map(({ stop, position }) => ({ name: stop.storeName, ...position }))}
-                path={trip.route?.path ?? null}
-              />
+              <Suspense fallback={<div className="trip-map" aria-hidden="true" />}>
+                <TripMap
+                  origin={trip.start?.point ?? null}
+                  stops={trip.ordered.map(({ stop, position }) => ({ name: stop.storeName, ...position }))}
+                  path={trip.route?.path ?? null}
+                />
+              </Suspense>
               <p className="map-status">
                 {trip.error
                   ? `Couldn't get the route: ${trip.error}`

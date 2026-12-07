@@ -6,3 +6,6 @@ python-dotenv>=1.0
 # Store-website search test (store_adapters/browser_agent); Browser Use asks for an exact pin
 browser-use==1.0.6
 anthropic>=2.11
+# Postgres (Supabase), used when DATABASE_URL is set (deployed on Vercel)
+psycopg[binary]>=3.2
+psycopg-pool>=3.2

@@ -113,7 +113,7 @@ def product_search(
 ):
     """Live Google Shopping results from physical stores, grouped by product.
 
-    1 credit unless saved in the last 6 hours, plus up to SERPAPI_MAX_EXTRA_SEARCHES
+    1 credit unless saved in the last 24 hours, plus up to SERPAPI_MAX_EXTRA_SEARCHES
     follow-up searches when few nearby stores have it. Stores are confirmed with the
     Google Places nearby-store roster, the same check the comparison uses.
     """

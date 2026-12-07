@@ -8,6 +8,7 @@ it shows whether each store is open now.
 Google's terms let apps keep place IDs indefinitely but limit caching other
 Places content (names, addresses), so keep that TTL short.
 """
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 
@@ -176,14 +177,19 @@ def nearby_grocery_stores(lat, lng):
     the 20 nearest within 8 km and the 20 most popular within 16 km. Saved for
     ``PLACES_CACHE_HOURS`` per ~1 km area."""
     lat, lng = round(lat, 2), round(lng, 2)
-    found = {}
-    for rank, radius in ROSTER_SEARCHES:
-        places = _search("nearby", NEARBY_SEARCH_URL, {
+
+    def search(rank_radius):
+        rank, radius = rank_radius
+        return _search("nearby", NEARBY_SEARCH_URL, {
             "includedPrimaryTypes": GROCERY_TYPES,
             "maxResultCount": 20,
             "rankPreference": rank,
             "locationRestriction": _circle(lat, lng, radius),
         }, cache=True)
-        for place in places:
-            found.setdefault(place["id"], place)
+
+    found = {}
+    with ThreadPoolExecutor(max_workers=len(ROSTER_SEARCHES)) as pool:  # both searches at once
+        for places in pool.map(search, ROSTER_SEARCHES):
+            for place in places:
+                found.setdefault(place["id"], place)
     return list(found.values())

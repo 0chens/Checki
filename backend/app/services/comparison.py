@@ -144,9 +144,13 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
     warnings = []
 
     queries = sorted({normalize_search(item.query) for item in items})
-    with ThreadPoolExecutor(max_workers=min(4, len(queries))) as pool:
+    with ThreadPoolExecutor(max_workers=min(6, len(queries)) + 1) as pool:
+        # The grocery stores near the user, whatever Google Shopping knows about them,
+        # fetched alongside the searches (it doesn't depend on them).
+        roster = pool.submit(nearby_chains, lat, lng, warnings)
         results = pool.map(lambda query: gather_offers(query, location, api_key, max_extra_searches), queries)
         fetched = dict(zip(queries, results))
+        chains = roster.result()
 
     stores = {}
 
@@ -161,9 +165,6 @@ def compare_list(items, location, lat, lng, api_key, sort_by="price", max_store_
             ):
                 store["distance"] = offer["distance"]
                 store["distanceSource"] = "google_shopping"
-
-    # The grocery stores near the user, whatever Google Shopping knows about them.
-    chains = nearby_chains(lat, lng, warnings)
 
     candidates = {
         name: store for name, store in stores.items()

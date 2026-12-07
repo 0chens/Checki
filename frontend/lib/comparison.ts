@@ -30,13 +30,16 @@ export const DEFAULT_FILTERS: CompareFilters = {
 export const DISTANCE_CEILING = 25;
 
 /**
- * Fetches the comparison while `active` (on the compare or map page) and keeps it
- * between pages, refetching only when something the backend uses changes.
+ * Fetches the comparison while `active` and keeps it between pages, refetching only when
+ * something the backend uses changes. With `delayMs` it waits until the list has been
+ * still that long (the list page compares in the background while you add items, so
+ * Compare and Trip open with the results ready).
  */
-export function useComparison(location: SavedLocation, items: ListItem[], active: boolean) {
+export function useComparison(location: SavedLocation, items: ListItem[], active: boolean, delayMs = 0) {
   const [state, setState] = useState<CompareState>({ status: "idle" });
   const [attempt, setAttempt] = useState(0);
-  const fetchedKey = useRef<string | null>(null);
+  // The comparison started last (running or finished), so a page switch doesn't restart it.
+  const started = useRef<{ key: string; controller: AbortController } | null>(null);
 
   const requestKey = JSON.stringify([
     location.canonicalName,
@@ -46,34 +49,48 @@ export function useComparison(location: SavedLocation, items: ListItem[], active
   ]);
 
   useEffect(() => {
-    if (!active || items.length === 0 || fetchedKey.current === requestKey) return;
-    fetchedKey.current = requestKey;
-    const controller = new AbortController();
-    let finished = false;
-    setState((previous) => ({ status: "loading", data: "data" in previous ? previous.data : undefined }));
-    compareList(location, items, controller.signal)
-      .then((data) => setState({ status: "done", data }))
-      .catch((error: Error) => {
-        if (controller.signal.aborted) return;
-        fetchedKey.current = null; // try again next time
-        setState((previous) => ({
-          status: "error",
-          error: error.message,
-          data: "data" in previous ? previous.data : undefined,
-        }));
-      })
-      .finally(() => {
-        finished = true;
-      });
-    return () => {
-      if (!finished) fetchedKey.current = null; // cancelled: fetch again when needed
-      controller.abort();
+    if (!active || items.length === 0 || started.current?.key === requestKey) return;
+    const begin = () => {
+      started.current?.controller.abort();
+      const controller = new AbortController();
+      const run = { key: requestKey, controller };
+      started.current = run;
+      setState((previous) => ({ status: "loading", data: "data" in previous ? previous.data : undefined }));
+      compareList(location, items, controller.signal)
+        .then((data) => {
+          if (started.current === run) setState({ status: "done", data });
+        })
+        .catch((error: Error) => {
+          if (controller.signal.aborted || started.current !== run) return;
+          started.current = null; // try again next time
+          setState((previous) => ({
+            status: "error",
+            error: error.message,
+            data: "data" in previous ? previous.data : undefined,
+          }));
+        });
     };
+    if (delayMs <= 0) {
+      begin();
+      return;
+    }
+    const timer = setTimeout(begin, delayMs);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, requestKey, attempt]);
+  }, [active, requestKey, attempt, delayMs]);
+
+  // Unmounting: stop a comparison still running (and forget it, so a remount starts over).
+  useEffect(
+    () => () => {
+      started.current?.controller.abort();
+      started.current = null;
+    },
+    [],
+  );
 
   function retry() {
-    fetchedKey.current = null;
+    started.current?.controller.abort();
+    started.current = null;
     setAttempt((count) => count + 1);
   }
 

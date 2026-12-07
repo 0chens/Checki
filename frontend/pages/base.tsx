@@ -46,11 +46,17 @@ export default function Checki() {
   const [recentSearches, setRecentSearches] = useCloudState<string[]>("checki.recentSearches", [], recentSearchesCloud);
   const [search, setSearch] = useState<SearchState>({ status: "idle", query: "" });
   const searchController = useRef<AbortController | null>(null);
-  // One comparison and one set of filters for both the compare page and the trip plan.
-  const comparison = useComparison(location, items, route !== "list");
+  // One comparison and one set of filters for both the compare page and the trip plan. On the
+  // list page it runs in the background once the list has been still for a moment.
+  const comparison = useComparison(location, items, true, route === "list" ? 1200 : 0);
   // The filters start from the user's saved preferences (the defaults when they have none).
   const preferences = usePreferences();
   const [compareFilters, setCompareFilters] = useState<CompareFilters>(() => filtersFrom(preferences));
+  // The trip map's code is loaded lazily; fetch it once the app has settled so Trip opens fast.
+  useEffect(() => {
+    const timer = setTimeout(() => void import("../components/tripMap"), 2500);
+    return () => clearTimeout(timer);
+  }, []);
   // Store website checks outlive page switches; a finished one refetches the comparison.
   const storeChecks = useStoreChecks(location, items, comparison.retry);
 

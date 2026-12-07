@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from dataclasses import dataclass
 from urllib.parse import parse_qs, urlsplit
@@ -27,8 +28,12 @@ import storage
 SEARCH_URL = "https://serpapi.com/search.json"
 LOCATIONS_URL = "https://serpapi.com/locations.json"
 
-# Prices move during the day; store locations and place names barely move.
-SHOPPING_TTL_SECONDS = 6 * 60 * 60
+# Grocery prices rarely change within a day, so a saved search is reused for a day
+# (fewer SerpApi credits); store locations and place names barely move.
+SHOPPING_TTL_SECONDS = float(os.getenv("SERPAPI_SHOPPING_FRESH_HOURS", "24")) * 60 * 60
+# A Google Shopping answer older than its TTL but younger than this is still used at once
+# while a fresh one is fetched in the background (no waiting on SerpApi's 1-8 seconds).
+SHOPPING_STALE_SECONDS = float(os.getenv("SERPAPI_SHOPPING_STALE_HOURS", "48")) * 60 * 60
 MAPS_TTL_SECONDS = 30 * 24 * 60 * 60
 LOCATIONS_TTL_SECONDS = 30 * 24 * 60 * 60
 
@@ -77,10 +82,15 @@ def _request(url: str, params: dict):
     return data
 
 
-def _fetch(url: str, params: dict, kind: str, ttl_seconds: int):
+def _fetch(url: str, params: dict, kind: str, ttl_seconds: int, stale_seconds: float = 0):
     """GET a SerpApi URL, reusing a saved answer inside its TTL. Returns (data, fetched_at)."""
     return storage.cached(
-        f"serpapi_{kind}", _cache_key(params), ttl_seconds, lambda: _request(url, params), service="serpapi"
+        f"serpapi_{kind}",
+        _cache_key(params),
+        ttl_seconds,
+        lambda: _request(url, params),
+        service="serpapi",
+        stale_seconds=stale_seconds,
     )
 
 
@@ -112,7 +122,8 @@ def _filter_search(option: dict, query: str) -> dict:
 
 
 def search_shopping(product: str, location: str, api_key: str, *, shoprs: str | None = None) -> ShoppingPage:
-    """Search Google Shopping (1 credit unless saved within 6 hours).
+    """Search Google Shopping (1 credit unless saved within a day; up to 2 days old is
+    answered at once and refreshed in the background).
 
     ``shoprs`` applies one of Google's filters from an earlier page, e.g. its
     ``nearby_filter``; pass that filter's ``q`` as ``product``.
@@ -127,7 +138,7 @@ def search_shopping(product: str, location: str, api_key: str, *, shoprs: str | 
     }
     if shoprs:
         parameters["shoprs"] = shoprs
-    data, fetched_at = _fetch(SEARCH_URL, parameters, "shopping", SHOPPING_TTL_SECONDS)
+    data, fetched_at = _fetch(SEARCH_URL, parameters, "shopping", SHOPPING_TTL_SECONDS, SHOPPING_STALE_SECONDS)
 
     listings = list(data.get("shopping_results", []))
     # Some queries split results into category carousels ("Fresh Eggs", ...).

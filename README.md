@@ -43,8 +43,9 @@ login and preferences), but these are known gaps:
   (`browser_agent/`, see [backend/README.md](backend/README.md)).
 - `integrations/`: Google Places (nearby grocery stores, branches, hours, phone),
   Google Routes (travel times) and the drive-time estimate.
-- `storage/`: the SQLite database every paid answer is saved in, with a time to
-  live, so repeat searches reuse it.
+- `storage/`: the database every paid answer is saved in, with a time to live,
+  so repeat searches reuse it: SQLite locally, Supabase Postgres when deployed.
+- `api/index.py`, `vercel.json`, `requirements.txt`: the Vercel deployment (below).
 - `data/cache/`: that database (`checki.db`) and test-run files, created on the
   first search (gitignored).
 
@@ -71,3 +72,40 @@ npm run dev
 ```
 
 Then open http://localhost:5173.
+
+## Deploy on Vercel (with Supabase)
+
+One Vercel project serves both: the website (built from `frontend/`) and the API
+as a Python function (`api/index.py`, which `vercel.json` sends every `/api/...`
+request to). Vercel keeps no files between requests, so saved answers go to the
+Supabase Postgres database instead of `checki.db`, in a `checki` schema that
+Supabase's public Data API doesn't serve. The tables are created on the first
+request.
+
+Two things work differently there. Store website checks are off: they run for
+minutes after their request returns, which Vercel's functions can't. And a saved
+Google Shopping answer older than a day is fetched again before answering,
+instead of shown at once and refreshed in the background.
+
+1. **Supabase database address.** In the Supabase dashboard, open **Connect**,
+   pick **Transaction pooler** and copy the URI (port 6543), with your database
+   password filled in. Vercel can only reach the pooler, not the direct address.
+2. **Copy the searches already saved** on your computer, so they aren't paid for
+   again. Put the URI in `.env` as `DATABASE_URL=...`, run the command below, then
+   remove the line again so local runs keep using `checki.db`:
+
+   ```bash
+   .venv/bin/python -m storage.copy_cache
+   ```
+3. **Vercel project.** Import the GitHub repo at vercel.com/new and keep the
+   root directory as the repo root (`vercel.json` sets the build). Under
+   Environment Variables add `DATABASE_URL`, `SERPAPI_API_KEY`,
+   `GOOGLE_PLACES_API_KEY`, `GOOGLE_DISTANCE_MATRIX_API_KEY`, optionally
+   `ANTHROPIC_API_KEY`, and the website's `VITE_SUPABASE_URL` and
+   `VITE_SUPABASE_PUBLISHABLE_KEY` (from `frontend/.env.local`). Deploy.
+4. **Same region.** Every search reads the database several times, so in the
+   Vercel project's Settings > Functions, pick the region nearest your Supabase
+   project's (Supabase: Project Settings > General).
+5. **Logins.** In Supabase, Authentication > URL Configuration, set the Site URL
+   to the Vercel address and add it under Redirect URLs, so sign-up emails link
+   back to the deployed site.
