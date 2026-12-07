@@ -95,7 +95,16 @@ async function askForPosition({
 }: PositionOptions): Promise<Coordinates> {
   if (isNative) {
     try {
-      const position = await Geolocation.getCurrentPosition({ enableHighAccuracy: highAccuracy, timeout, maximumAge });
+      // iOS can wait forever without a GPS fix (indoors, or a simulator with no location),
+      // ignoring `timeout`; every later caller shares this request, so give up ourselves and
+      // let the screen fall back to the location picked in the header.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const position = await Promise.race([
+        Geolocation.getCurrentPosition({ enableHighAccuracy: highAccuracy, timeout, maximumAge }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("timed out")), timeout + 2000);
+        }),
+      ]).finally(() => clearTimeout(timer));
       return { lat: position.coords.latitude, lng: position.coords.longitude };
     } catch (error) {
       const message = error instanceof Error ? error.message.toLowerCase() : "";
