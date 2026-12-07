@@ -23,6 +23,19 @@ Without them the app opens with no login. After signing in, a user's
 preferences (favorite stores, how far, price or distance first, budget) are
 loaded from the Supabase `profiles` table, or asked for the first time.
 
+The Supabase project needs two tables. The SQL that creates them isn't in the
+repo; these are the columns the app reads and writes:
+
+- `profiles`, one row per user: `id` (the user's id), `preferred_stores`,
+  `max_distance_miles`, `priority` (`price` or `distance`), `max_budget`,
+  `recent_searches`, `updated_at` (`lib/preferences.tsx`, `lib/cloudState.ts`).
+- `grocery_items`, one row per list item: `user_id`, `product_id`, `title`,
+  `query`, `thumbnail`, `price`, `quantity`, `any_brand`, plus `added_at` and
+  `id` filled in by the database (the list is shown in that order); unique on
+  (`user_id`, `product_id`) (`lib/cloudState.ts`).
+
+Row-level security on both should let users read and change only their own rows.
+
 `npm run build` checks TypeScript and generates the production site in `dist/`.
 `npm run preview` serves that production build locally.
 
@@ -75,8 +88,11 @@ Publishing to the App Store or Google Play needs a paid developer account
   compare page and trip plan mark favorite stores "Your store"; the trip
   plan starts on "Closest" for people who chose distance first, and can use
   only their stores.
+- `lib/supabase.ts`: the Supabase client (none without the two keys), and the
+  session saved on this device, so a returning user sees the app at once.
 - `pages/base.tsx`: app shell (header, location picker, step tabs). It also
-  holds the grocery list (saved in localStorage), the current search, and the
+  holds the grocery list (saved in localStorage, and in the user's account
+  when signed in), the current search, and the
   store comparison and its filters, which the compare page and the trip plan share.
   Routes are hash-based: `#/list`, `#/compare` and `#/trip`.
 - `pages/groceryList.tsx`: search products, tap to add/remove, set quantities

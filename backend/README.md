@@ -1,7 +1,8 @@
 # Backend
 
-FastAPI app that serves live grocery data from SerpApi (Google Shopping) and the
-nearby grocery stores from Google Places to the frontend.
+FastAPI app that serves live grocery data from SerpApi (Google Shopping), the
+nearby grocery stores from Google Places and the trip plan's route from Google
+Routes to the frontend.
 
 ## Run it
 
@@ -16,7 +17,7 @@ Put your keys in a `.env` file at the repo root (it is gitignored):
 
 ```
 SERPAPI_API_KEY=your-key-here
-# Nearby grocery stores and the store map: one Google key with Places API (New) and Routes API enabled
+# Nearby grocery stores and the trip plan's route: one Google key with Places API (New) and Routes API enabled
 GOOGLE_PLACES_API_KEY=your-google-key
 GOOGLE_DISTANCE_MATRIX_API_KEY=your-google-key
 ```
@@ -43,8 +44,8 @@ Interactive docs: http://127.0.0.1:8000/docs
 | POST | `/api/trip-route` | The round trip from `origin` through every stop and back, with Google picking the stops' order: route line, total and per-leg time and distance (Google Routes `computeRoutes`) | one Routes API request (waypoint optimization bills as Compute Routes Pro) |
 | POST | `/api/trip-plan` | Split the list across up to `maxStops` (1–3) of the compared stores for the lowest total, counting each mile as `mileCost` dollars (see "Trip plan" below) | none; uses only the stores sent |
 | POST | `/api/compare` | Price the whole list at every nearby physical store, plus the nearby grocery stores Google Shopping has no prices from | reuses the searches' saved answers; Google Places as above |
-| POST | `/api/stores/locate` | The compared stores' branches with phone and hours (Google Places Text Search), so the map shows the compare page's stores | one live Google Places search per store (opening hours must be current) |
-| POST | `/api/travel` | Travel time and distance from `origin` to each store (Google Routes API) | Google Maps Platform usage |
+| POST | `/api/stores/locate` | The branches (with phone and hours) of trip plan stops the comparison found no position for, so the trip map can show them (Google Places Text Search) | one live Google Places search per store, not saved |
+| POST | `/api/travel` | Travel time and distance from `origin` to each store (Google Routes route matrix). The app stopped calling it when the store map was removed | Google Maps Platform usage |
 | POST | `/api/store-checks` | Check one store's own website for the list, in the background (see below) | a Browser Use agent and cloud browser for a few minutes, only for items not checked there in the last 6 hours |
 | GET | `/api/store-checks/{id}` | Is that check running, done or failed? | free |
 
@@ -142,7 +143,8 @@ Stop & Shop ($42.17) and 2 items at Whole Foods ($11.48). Total: $53.65 plus
 
 Everything Checki fetches from a paid service is saved in a SQLite database,
 `data/cache/checki.db` (gitignored, `storage/__init__.py`), with the time it was
-fetched. A repeat request inside that answer's time to live reuses it:
+fetched. When `DATABASE_URL` is set (as on Vercel) it goes to Postgres instead
+(see the root README). A repeat request inside that answer's time to live reuses it:
 
 | Saved answer | Time to live |
 | --- | --- |
@@ -156,8 +158,8 @@ Nearby users share answers: locations are rounded to about 1 km, and a store
 check is saved per branch, so milk checked at one Target is reused by anyone
 whose comparison includes that Target, whatever else is on their list. Google's
 terms let apps keep place IDs indefinitely but limit caching other Places
-content, so keep `PLACES_CACHE_HOURS` short. The store map asks Google Places
-live because it shows whether each store is open now.
+content, so keep `PLACES_CACHE_HOURS` short. `/api/stores/locate` asks Google
+Places live, without saving.
 
 `GET /api/usage` shows how many requests each service answered live and how many
 came from the database. The free SerpApi plan has 250 searches a month. Delete

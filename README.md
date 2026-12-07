@@ -16,13 +16,17 @@ pick the cheapest or closest place to shop.
    at Whole Foods ($6.28). Total: $19.94 plus 3.1 miles. Saves $5.30 compared
    with the best single store."), with a checklist to tick off while shopping.
 
+It runs as a website and, from the same code, as an iOS and Android app
+(Capacitor, see [frontend/README.md](frontend/README.md)).
+
 ## Status: viable, not perfect
 
 The whole flow works end to end (list, compare, trip plan with a route map,
 login and preferences), but these are known gaps:
 
-- Store website checks (Browser Use) need `BROWSER_USE_API_KEY` and haven't
-  been run against real store sites yet.
+- Store website checks (Browser Use) need `BROWSER_USE_API_KEY` and have only
+  been tried on a few store sites so far (see "Store website checks" in
+  [backend/README.md](backend/README.md)).
 - Prices come from Google Shopping, so stores that don't list there (Trader
   Joe's, Market Basket) only get prices from a website check.
 - Stores, branches and distances are measured from the location in the
@@ -32,22 +36,29 @@ login and preferences), but these are known gaps:
   map's times and miles come from Google Maps.
 - Saving the list and preferences to Supabase hasn't been tested with a real
   account yet.
+- The iOS and Android app isn't in the App Store or Google Play; it runs from
+  Xcode or Android Studio.
 
 ## Repo layout
 
-- `frontend/`: Vite + React + TypeScript app. See [frontend/README.md](frontend/README.md).
+- `frontend/`: Vite + React + TypeScript app, also packaged as the iOS and
+  Android app (`frontend/ios/`, `frontend/android/`). See [frontend/README.md](frontend/README.md).
 - `backend/`: FastAPI API the frontend calls at `/api`. See [backend/README.md](backend/README.md).
 - `store_adapters/`: the SerpApi client (Google Shopping, Google Maps, locations),
   product-title matching and the grocery dictionary (sizes, synonyms, other
   phrasings), and the Browser Use agent that searches a store's own website
   (`browser_agent/`, see [backend/README.md](backend/README.md)).
 - `integrations/`: Google Places (nearby grocery stores, branches, hours, phone),
-  Google Routes (travel times) and the drive-time estimate.
+  Google Routes (the trip plan's route) and the straight-line distance and
+  drive-time estimate (`distance_matrix/estimate.py`).
 - `storage/`: the database every paid answer is saved in, with a time to live,
   so repeat searches reuse it: SQLite locally, Supabase Postgres when deployed.
 - `api/index.py`, `vercel.json`, `requirements.txt`: the Vercel deployment (below).
 - `data/cache/`: that database (`checki.db`) and test-run files, created on the
   first search (gitignored).
+- `checki-web/`: an earlier standalone Next.js login page. The app in
+  `frontend/` now has its own login, so it isn't used or deployed. See
+  [checki-web/README.md](checki-web/README.md).
 
 ## Run it locally
 
@@ -95,7 +106,7 @@ instead of shown at once and refreshed in the background.
    remove the line again so local runs keep using `checki.db`:
 
    ```bash
-   .venv/bin/python -m storage.copy_cache
+   .venv/Scripts/python -m storage.copy_cache   # macOS/Linux: .venv/bin/python
    ```
 3. **Vercel project.** Import the GitHub repo at vercel.com/new and keep the
    root directory as the repo root (`vercel.json` sets the build). Under
@@ -103,9 +114,13 @@ instead of shown at once and refreshed in the background.
    `GOOGLE_PLACES_API_KEY`, `GOOGLE_DISTANCE_MATRIX_API_KEY`, optionally
    `ANTHROPIC_API_KEY`, and the website's `VITE_SUPABASE_URL` and
    `VITE_SUPABASE_PUBLISHABLE_KEY` (from `frontend/.env.local`). Deploy.
-4. **Same region.** Every search reads the database several times, so in the
-   Vercel project's Settings > Functions, pick the region nearest your Supabase
-   project's (Supabase: Project Settings > General).
+4. **Same region.** Every search reads the database several times, so the API
+   should run next to it. `vercel.json` pins the API to `iad1` (Washington,
+   D.C.); if your Supabase project is elsewhere (Supabase: Project Settings >
+   General), change `regions` in `vercel.json` to the nearest Vercel region.
 5. **Logins.** In Supabase, Authentication > URL Configuration, set the Site URL
    to the Vercel address and add it under Redirect URLs, so sign-up emails link
    back to the deployed site.
+
+The iOS and Android app can use this deployment as its backend: set
+`VITE_MOBILE_API_URL` to the Vercel address (see [frontend/README.md](frontend/README.md)).
