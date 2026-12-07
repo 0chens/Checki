@@ -18,3 +18,5 @@ dist/
 *.log
 .DS_Store
 Thumbs.db
+# Cached SerpApi responses
+data/cache/
